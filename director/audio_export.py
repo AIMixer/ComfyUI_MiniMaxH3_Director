@@ -356,6 +356,20 @@ def _merge_generated_segment_audios(
     )
 
 
+def output_segment_indices(plan, segment_indices: list[int] | None = None) -> list[int]:
+    """Timeline indexes aligned with the current ``images_out`` slots.
+
+    ``segment_indices`` is the kept subset after 分段导出 drops released
+    posters. Without it, every run segment is included in timeline order.
+    """
+    if segment_indices is not None:
+        return [int(i) for i in segment_indices]
+    raw = getattr(plan, "run_indices", None)
+    if raw is not None:
+        return sorted(int(i) for i in raw)
+    return list(range(len(getattr(plan, "segments", None) or [])))
+
+
 def build_director_audio_outputs(
     plan,
     images_out: list,
@@ -364,6 +378,7 @@ def build_director_audio_outputs(
     output_frame_end: int | None = None,
     segment_audios: list | None = None,
     segment_frame_counts: list[int] | None = None,
+    segment_indices: list[int] | None = None,
     audio_mode: str | None = None,
     mute_audio: bool = False,
 ) -> tuple[list[dict[str, Any]], str | None]:
@@ -374,6 +389,8 @@ def build_director_audio_outputs(
 
     ``segment_frame_counts`` should match ``segment_audios`` and the export
     chunk lengths (post continuity trim) so partial re-runs stay in sync.
+    ``segment_indices`` must stay aligned with ``images_out`` after released
+    posters are dropped, so the remaining clip uses its own source audio.
     """
     fps = float(plan.frame_rate or 24.0)
     mode = AUDIO_MODE_MUTE if mute_audio else (audio_mode or resolve_audio_mode(plan))
@@ -446,10 +463,7 @@ def build_director_audio_outputs(
     source_fallback: str | None = None
 
     if export_segments:
-        if plan.run_indices is not None:
-            seg_indices = sorted(plan.run_indices)
-        else:
-            seg_indices = list(range(len(plan.segments)))
+        seg_indices = output_segment_indices(plan, segment_indices)
         outputs = []
         for i, tensor in enumerate(images_out):
             if i >= len(seg_indices):
@@ -536,6 +550,7 @@ def source_audio_report_note(
     used_generated_audio: bool = False,
     audio_mode: str | None = None,
     source_fallback: str | None = None,
+    segment_indices: list[int] | None = None,
 ) -> str:
     mode = audio_mode or resolve_audio_mode(plan)
     if mode == AUDIO_MODE_MUTE:
@@ -545,10 +560,7 @@ def source_audio_report_note(
             fps = float(plan.frame_rate or 24.0)
             timeline = plan.raw or {}
             if export_segments and plan.segments:
-                if plan.run_indices is not None:
-                    seg_indices = sorted(plan.run_indices)
-                else:
-                    seg_indices = list(range(len(plan.segments)))
+                seg_indices = output_segment_indices(plan, segment_indices)
                 seg = plan.segments[seg_indices[0]] if seg_indices else plan.segments[0]
                 start, end = int(seg.start_frame), int(seg.end_frame)
             else:
@@ -579,10 +591,7 @@ def source_audio_report_note(
     fps = float(plan.frame_rate or 24.0)
     timeline = plan.raw or {}
     if export_segments and plan.segments:
-        if plan.run_indices is not None:
-            seg_indices = sorted(plan.run_indices)
-        else:
-            seg_indices = list(range(len(plan.segments)))
+        seg_indices = output_segment_indices(plan, segment_indices)
         seg = plan.segments[seg_indices[0]] if seg_indices else plan.segments[0]
         start, end = int(seg.start_frame), int(seg.end_frame)
     else:

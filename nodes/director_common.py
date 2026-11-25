@@ -11,6 +11,7 @@ from comfy_execution.graph_utils import ExecutionBlocker
 from ..director.audio_export import (
     AUDIO_MODE_GENERATE,
     build_director_audio_outputs,
+    output_segment_indices,
     resolve_audio_mode,
     source_audio_report_note,
 )
@@ -590,6 +591,7 @@ def finalize_director_outputs(
     else:
         pre_face_out = None
 
+    audio_seg_indices = output_segment_indices(plan) if split_layout else None
     pre_counts = segment_frame_counts
     if export_segments:
         released_slots = sorted(
@@ -613,6 +615,10 @@ def finalize_director_outputs(
                 segment_frame_counts = [
                     segment_frame_counts[i] for i in keep if i < len(segment_frame_counts)
                 ]
+            if audio_seg_indices:
+                audio_seg_indices = [
+                    audio_seg_indices[i] for i in keep if i < len(audio_seg_indices)
+                ]
 
     split_for_audio = split_layout
     audio_frame_end = frame_count if not split_for_audio else None
@@ -628,6 +634,7 @@ def finalize_director_outputs(
         output_frame_end=audio_frame_end,
         segment_audios=segment_audios if use_generated else None,
         segment_frame_counts=segment_frame_counts if use_generated else None,
+        segment_indices=audio_seg_indices if split_for_audio else None,
         audio_mode=audio_mode,
     )
     report = report + source_audio_report_note(
@@ -638,6 +645,7 @@ def finalize_director_outputs(
         used_generated_audio=bool(use_generated and segment_audios),
         audio_mode=audio_mode,
         source_fallback=source_fallback,
+        segment_indices=audio_seg_indices if split_for_audio else None,
     )
 
     split_source_outputs = export_segments or (is_batch and not video_batch)
