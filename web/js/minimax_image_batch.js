@@ -56,6 +56,15 @@ function clamp(n, lo, hi) {
     return Math.max(lo, Math.min(hi, n));
 }
 
+function normalizeBatchAudioMode(value) {
+    const raw = String(value || "generate").trim().toLowerCase();
+    if (raw === "source" || raw === "original" || raw === "passthrough") return "source";
+    if (raw === "mute" || raw === "silent" || raw === "silence") return "mute";
+    return "generate";
+}
+
+const BATCH_AUDIO_MODES = ["generate", "source", "mute"];
+
 function batchFrameRate(editor) {
     return Math.max(1, Number(editor?.getFrameRate?.() || editor?.timeline?.frameRate || 24) || 24);
 }
@@ -376,6 +385,26 @@ function liveBatchSegmentFromEl(editor, el, indexAttr) {
  * Must run before normalize / re-render / timeline sync — otherwise edits sit on
  * stale segment objects (or only in the DOM) and get wiped.
  */
+/** Copy the visible 本组声音 controls onto the segment before a re-render or queue. */
+export function flushBatchAudioControls(editor) {
+    const list = editor?.batchList;
+    const segs = editor?.timeline?.segments;
+    if (!list || !Array.isArray(segs)) return;
+    list.querySelectorAll(".bd-seg-audiomode").forEach((row) => {
+        const card = row.closest("[data-batch-index]");
+        const index = Number(card?.dataset?.batchIndex);
+        const seg = segs[index];
+        if (!seg) return;
+        const cb = row.querySelector("input[type=checkbox]");
+        const sel = row.querySelector("select");
+        if (!cb) return;
+        seg.audioOverride = !!cb.checked;
+        if (cb.checked && sel) {
+            seg.audioMode = normalizeBatchAudioMode(sel.value);
+        }
+    });
+}
+
 export function flushBatchPromptInputs(editor) {
     // Pack import rebuilds segments from JSON; stale card textareas must not
     // write empty drafts back over the imported prompts.
@@ -518,6 +547,11 @@ export const IMAGE_BATCH_STYLES = `
 .bd-batch-r2v .bd-batch-fc input{width:76px;background:#161616;border-color:#3a3a3a;border-radius:6px;padding:5px 8px;font-size:13px}
 .bd-batch-refsize{display:flex;align-items:center;gap:6px;color:#c8c8c8;font-size:12px;background:#0e0e0e;border:1px solid #2a2a2a;border-radius:8px;padding:5px 10px;white-space:nowrap}
 .bd-batch-refsize select{background:#161616;border:1px solid #3a3a3a;border-radius:6px;color:#eee;padding:5px 6px;font-size:12px;max-width:132px}
+.bd-seg-audiomode{display:flex;align-items:center;align-self:stretch;box-sizing:border-box;gap:6px;color:#c8c8c8;font-size:12px;background:#0e0e0e;border:1px solid #2a2a2a;border-radius:8px;padding:5px 10px;white-space:nowrap}
+.bd-seg-audiomode-check{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.bd-seg-audiomode input{width:14px;height:14px;margin:0;cursor:pointer;accent-color:#6ab0ff;flex-shrink:0}
+.bd-seg-audiomode select{background:#161616;border:1px solid #3a3a3a;border-radius:6px;color:#eee;padding:5px 6px;font-size:12px;max-width:120px}
+.bd-seg-audiomode.is-off select{display:none}
 .bd-batch-del{background:transparent;border:1px solid #553;color:#f88;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer}
 .bd-batch-r2v .bd-batch-del{border-radius:8px;padding:5px 10px;font-size:11px;border-color:#4a3030;color:#f0a0a0}
 .bd-batch-del:disabled{border-color:#3a3a3a;color:#777;opacity:.55;cursor:not-allowed}
@@ -968,6 +1002,8 @@ export function duplicateImageBatchGroup(editor) {
             : undefined,
         continuityFromPrev: src.continuityFromPrev,
         refImageSize: src.refImageSize,
+        audioOverride: !!src.audioOverride,
+        audioMode: src.audioMode,
         loras: Array.isArray(src.loras) ? JSON.parse(JSON.stringify(src.loras)) : [],
         previewB64: "",
         previewFrames: [],
@@ -2527,6 +2563,7 @@ export function renderImageBatchGroups(editor) {
     // Recover drafts before wiping the DOM (duration flush also flushes prompts).
     flushBatchPromptInputs(editor);
     flushBatchDurationInputs(editor);
+    flushBatchAudioControls(editor);
     stopAllPlayers(list);
     const key = resolveTaskKey(editor.getTaskKey?.() || editor.taskTypeWidget?.value);
     const variant = imageBatchVariant(key);
@@ -2716,6 +2753,72 @@ function appendBatchCard(list, editor, seg, index, ctx) {
         }
         const meta = document.createElement("div");
         meta.className = "bd-batch-head-meta";
+        const showSegAudio = isVideo && (key === "r2v" || key === "v2v" || key === "rv2v");
+        if (showSegAudio) {
+            const audioRow = document.createElement("div");
+            audioRow.className = "bd-seg-audiomode";
+            audioRow.title = t("tooltip.segmentAudioOverride");
+            const audioLabel = document.createElement("label");
+            audioLabel.className = "bd-seg-audiomode-check";
+            const audioCb = document.createElement("input");
+            audioCb.type = "checkbox";
+            audioCb.checked = !!seg.audioOverride;
+            audioCb.onclick = (e) => e.stopPropagation();
+            const audioText = document.createElement("span");
+            audioText.setAttribute("data-i18n", "batch.audioOverride");
+            audioText.textContent = t("batch.audioOverride");
+            const audioSel = document.createElement("select");
+            audioSel.className = "bd-select";
+            const globalMode = normalizeBatchAudioMode(editor.timeline?.output?.audioMode);
+            if (seg.audioOverride) seg.audioMode = normalizeBatchAudioMode(seg.audioMode || globalMode);
+            for (const opt of BATCH_AUDIO_MODES) {
+                const o = document.createElement("option");
+                o.value = opt;
+                o.setAttribute("data-i18n", `output.audio.${opt}`);
+                o.textContent = t(`output.audio.${opt}`);
+                audioSel.appendChild(o);
+            }
+            audioSel.value = normalizeBatchAudioMode(seg.audioMode || globalMode);
+            const syncAudioRow = () => {
+                audioRow.classList.toggle("is-off", !audioCb.checked);
+            };
+            const liveSeg = () => {
+                const liveIdx = (editor.timeline.segments || []).findIndex((s) => s?.id && s.id === seg.id);
+                return editor.timeline.segments?.[liveIdx >= 0 ? liveIdx : index];
+            };
+            const commitAudio = () => {
+                const live = liveSeg();
+                if (!live) return;
+                live.audioOverride = !!audioCb.checked;
+                if (live.audioOverride) {
+                    live.audioMode = normalizeBatchAudioMode(audioSel.value || globalMode);
+                }
+                syncAudioRow();
+                editor.commit?.(false, { syncTimeline: true });
+                editor.flushTimelineSync?.();
+            };
+            if (externalLocked) {
+                audioCb.disabled = true;
+                audioSel.disabled = true;
+            } else {
+                audioCb.onchange = (e) => {
+                    e.stopPropagation();
+                    if (audioCb.checked && !audioSel.value) audioSel.value = globalMode;
+                    commitAudio();
+                };
+                audioSel.onchange = (e) => {
+                    e.stopPropagation();
+                    commitAudio();
+                };
+            }
+            audioSel.onclick = (e) => e.stopPropagation();
+            audioLabel.appendChild(audioCb);
+            audioLabel.appendChild(audioText);
+            audioRow.appendChild(audioLabel);
+            audioRow.appendChild(audioSel);
+            syncAudioRow();
+            meta.appendChild(audioRow);
+        }
         if (isR2v) {
             const sizeRow = document.createElement("label");
             sizeRow.className = "bd-batch-refsize";

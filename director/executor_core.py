@@ -34,6 +34,7 @@ from .audio_export import (
     AUDIO_MODE_SOURCE,
     empty_audio_dict,
     resolve_audio_mode,
+    resolve_segment_audio_mode,
 )
 from .segment_runtime import (
     frames_label,
@@ -548,6 +549,13 @@ def execute_director_plan_core(
         reports.append("Audio: source — skip audio VAE decode, use original timeline audio.")
     else:
         reports.append("Audio: generate — decode MiniMax H3 AV latent audio.")
+    group_audio = []
+    for seg in all_segments:
+        chosen = resolve_segment_audio_mode(plan, seg)
+        origin = "group" if getattr(seg, "audio_override", False) else "global"
+        group_audio.append(f"#{seg.timeline_index + 1}={chosen} ({origin})")
+    if group_audio:
+        reports.append("Audio groups: " + ", ".join(group_audio) + ".")
     selected_ui = ext_meta.get("selected")
     if selected_ui is not None:
         selected_set = {int(x) for x in selected_ui}
@@ -622,6 +630,8 @@ def execute_director_plan_core(
         seg, *, progress_index: int
     ) -> tuple[torch.Tensor, dict[str, Any] | None, torch.Tensor, torch.Tensor]:
         nonlocal held_for_confirmation
+        audio_mode = resolve_segment_audio_mode(plan, seg)
+        decode_audio = audio_mode == AUDIO_MODE_GENERATE
         if seg.task_key not in SUPPORTED_TASK_KEYS:
             raise ValueError(
                 f"Task '{seg.task_key}' is not supported on MiniMax H3 Director. "
@@ -1684,6 +1694,11 @@ def execute_director_plan_core(
             f"({target_len} frames, seed={seed}"
             f"{', ' + refine_note if refine_note else ''})"
         )
+        if not decode_audio:
+            reports.append(
+                f"Segment {ui_idx + 1}/{timeline_seg_total}: "
+                f"audio {audio_mode} — skip audio VAE."
+            )
         reports.append(
             f"Segment {ui_idx + 1} timing: "
             f"cond={cond_s:.1f}s sample={sample_s:.1f}s decode={decode_s:.1f}s "

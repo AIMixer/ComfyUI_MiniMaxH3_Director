@@ -248,6 +248,9 @@ class SegmentPlan:
     ref_image_size: str = "match"
     # Per-segment LoRA stack: [{name, strength, active}]. Empty = the node's model.
     loras: list = field(default_factory=list)
+    # Per-group audio switch. Off = follow timeline.output.audioMode.
+    audio_override: bool = False
+    audio_mode: str = "generate"
 
     @property
     def frame_count(self) -> int:
@@ -953,6 +956,8 @@ def build_director_plan(
     continuity_mode = resolve_continuity_mode(timeline)
     continuity_redraw = resolve_continuity_redraw(timeline)
     continuity_keep_tail = resolve_continuity_keep_tail(timeline)
+    from .audio_export import segment_audio_settings
+
     for seg, (_start, _end, seg_data) in zip(segments, segment_ranges):
         seg.continuity_from_prev = resolve_segment_continuity_from_prev(
             seg_data if isinstance(seg_data, dict) else {},
@@ -960,6 +965,7 @@ def build_director_plan(
         )
         data = seg_data if isinstance(seg_data, dict) else {}
         seg.ref_image_size = resolve_ref_image_size(data, load_timeline)
+        seg.audio_override, seg.audio_mode = segment_audio_settings(data)
 
     return DirectorPlan(
         frame_rate=float(timeline.get("frameRate") or frame_rate or 24),

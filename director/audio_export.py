@@ -41,15 +41,8 @@ def task_passes_source_audio(task_key: str) -> bool:
     return task_key in {"i2v", "fl2v", "r2v", "v2v", "rv2v"}
 
 
-def resolve_audio_mode(plan) -> str:
-    """Return generate | source | mute from timeline.output.audioMode.
-
-    ``source`` is honored for v2v/rv2v (source-video extract) and r2v
-    (per-segment reference audio). Other tasks (including mixed) treat it
-    as generate.
-    """
-    out = (getattr(plan, "raw", None) or {}).get("output") or {}
-    raw = str(out.get("audioMode") or out.get("audio_mode") or AUDIO_MODE_GENERATE).strip().lower()
+def _alias_audio_mode(raw) -> str:
+    key = str(raw or AUDIO_MODE_GENERATE).strip().lower()
     aliases = {
         "generate": AUDIO_MODE_GENERATE,
         "generated": AUDIO_MODE_GENERATE,
@@ -61,11 +54,64 @@ def resolve_audio_mode(plan) -> str:
         "silent": AUDIO_MODE_MUTE,
         "silence": AUDIO_MODE_MUTE,
     }
-    mode = aliases.get(raw, AUDIO_MODE_GENERATE)
+    return aliases.get(key, AUDIO_MODE_GENERATE)
+
+
+def _audio_override_enabled(raw) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return raw != 0
+    if isinstance(raw, str):
+        return raw.strip().lower() in {"1", "true", "on", "yes"}
+    return False
+
+
+def segment_audio_settings(data) -> tuple[bool, str]:
+    """Return (override_on, mode) from a timeline segment dict.
+
+    Override off (or a missing field) means the group follows the global mode.
+    """
+    if not isinstance(data, dict):
+        return False, AUDIO_MODE_GENERATE
+    on = _audio_override_enabled(data.get("audioOverride", data.get("audio_override", False)))
+    mode = _alias_audio_mode(data.get("audioMode", data.get("audio_mode", AUDIO_MODE_GENERATE)))
+    return on, mode
+
+
+def resolve_audio_mode(plan) -> str:
+    """Return generate | source | mute from timeline.output.audioMode.
+
+    ``source`` is honored for v2v/rv2v (source-video extract) and r2v
+    (per-segment reference audio). Other tasks (including mixed) treat it
+    as generate.
+    """
+    out = (getattr(plan, "raw", None) or {}).get("output") or {}
+    raw = out.get("audioMode")
+    if raw is None:
+        raw = out.get("audio_mode")
+    mode = _alias_audio_mode(raw)
     task_key = str(getattr(plan, "global_task_key", "") or "")
     if mode == AUDIO_MODE_SOURCE and task_key not in VIDEO_EDIT_AUDIO_TASKS:
         return AUDIO_MODE_GENERATE
     return mode
+
+
+def resolve_segment_audio_mode(plan, seg=None) -> str:
+    """Per-group mode when that group turned its switch on, otherwise global.
+
+    ``source`` is still limited to v2v/rv2v/r2v. A t2v group set to source
+    falls back to generate, same as the global control.
+    """
+    if seg is not None and getattr(seg, "audio_override", False):
+        mode = _alias_audio_mode(getattr(seg, "audio_mode", AUDIO_MODE_GENERATE))
+        task_key = str(
+            getattr(seg, "task_key", "") or getattr(plan, "global_task_key", "") or ""
+        )
+        if mode == AUDIO_MODE_SOURCE and task_key not in VIDEO_EDIT_AUDIO_TASKS:
+            return AUDIO_MODE_GENERATE
+        return mode
+    return resolve_audio_mode(plan)
 
 
 def _normalize_audio(audio: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -112,12 +158,64 @@ def _materialize_ref_audio(ref, plan=None) -> dict[str, Any] | None:
 
 
 def _ref_audio_for_segment(seg, plan=None) -> dict[str, Any] | None:
-    """First usable reference audio on a segment (the 'original sound' source)."""
+    """First usable standalone reference audio (``<Audio N>``)."""
     for ref in (getattr(seg, "ref_audios", None) or []):
         audio = _materialize_ref_audio(ref, plan)
         if _audio_has_samples(audio):
             return _normalize_audio(audio)
     return None
+
+
+def _ref_video_audio_for_segment(seg, plan=None) -> dict[str, Any] | None:
+    """Soundtrack embedded in the group's reference video (r2v ``<Video N>``).
+
+    Standalone ``<Audio N>`` is a timbre clip. 使用原声 keeps the picture's
+    own track first, then falls back to that clip.
+    """
+    cache = _execution_audio_cache(plan) if plan is not None else None
+    for video in (getattr(seg, "ref_videos", None) or []):
+        meta = getattr(video, "meta", None) or {}
+        block = dict(meta) if isinstance(meta, dict) else {}
+        if not (block.get("videoFile") or block.get("fileName")):
+            rel = str(getattr(video, "video_file", "") or "").strip()
+            if rel:
+                block["videoFile"] = rel
+        if not (block.get("videoFile") or block.get("fileName")):
+            continue
+        try:
+            from ..lib.video_io import resolve_video_path
+
+            path = resolve_video_path(block)
+        except Exception:
+            continue
+        audio = load_reference_audio(path, cache=cache)
+        if _audio_has_samples(audio):
+            return _normalize_audio(audio)
+    for ref in (getattr(seg, "ref_video_audios", None) or []):
+        audio = _materialize_ref_audio(ref, plan)
+        if _audio_has_samples(audio):
+            return _normalize_audio(audio)
+    return None
+
+
+def _original_pcm(plan, seg, extracted: dict[str, Any] | None) -> tuple[dict[str, Any] | None, str]:
+    """Pick 原声 PCM: timeline source, then reference-video track, then ``<Audio N>``."""
+    if _audio_has_samples(extracted):
+        return extracted, "timeline"
+    video = _ref_video_audio_for_segment(seg, plan)
+    if _audio_has_samples(video):
+        return video, "video"
+    ref = _ref_audio_for_segment(seg, plan)
+    if _audio_has_samples(ref):
+        return ref, "ref-audio"
+    return None, "silent"
+
+
+def _remember_source_origin(seg, origin: str) -> None:
+    try:
+        seg._source_audio_origin = origin
+    except Exception:
+        pass
 
 
 def empty_audio_dict(sample_rate: int = SILENT_SAMPLE_RATE) -> dict[str, Any]:
@@ -133,10 +231,11 @@ def prepare_segment_audio_for_file_export(
 ) -> dict[str, Any] | None:
     """Return AUDIO to mux into a per-segment mp4, or None for video-only.
 
-    Matches timeline ``audioMode``: mute → None; generate prefers model audio
-    (source extract fallback when the task allows); source extracts timeline audio.
+    Matches the group's resolved mode (per-group switch, else global
+    ``audioMode``): mute → None; generate prefers model audio (source extract
+    fallback when the task allows); source extracts timeline audio.
     """
-    mode = resolve_audio_mode(plan)
+    mode = resolve_segment_audio_mode(plan, seg)
     if mode == AUDIO_MODE_MUTE:
         return None
 
@@ -161,18 +260,14 @@ def prepare_segment_audio_for_file_export(
         extracted = extract_timeline_audio(
             timeline, start, end, fps, audio_cache=_execution_audio_cache(plan),
         )
-        if _audio_has_samples(extracted):
-            sr = int(extracted.get("sample_rate") or SILENT_SAMPLE_RATE)
+        # r2v has no timeline source video. 原声 is the reference video's
+        # own track; a standalone ref audio is only the timbre fallback.
+        original, origin = _original_pcm(plan, seg, extracted)
+        _remember_source_origin(seg, origin)
+        if _audio_has_samples(original):
+            sr = int(original.get("sample_rate") or SILENT_SAMPLE_RATE)
             return _pad_or_trim_audio_to_frames(
-                extracted, frame_count=n_frames, fps=fps, sample_rate=sr
-            )
-        # r2v has no source-timeline video; fall back to the segment's
-        # first usable reference audio (the "original sound" option).
-        ref = _ref_audio_for_segment(seg, plan)
-        if _audio_has_samples(ref):
-            sr = int(ref.get("sample_rate") or SILENT_SAMPLE_RATE)
-            return _pad_or_trim_audio_to_frames(
-                ref, frame_count=n_frames, fps=fps, sample_rate=sr
+                original, frame_count=n_frames, fps=fps, sample_rate=sr
             )
     return None
 
@@ -231,6 +326,39 @@ def _pad_or_trim_audio_to_frames(
         return {"waveform": wave[..., :target_samples].contiguous(), "sample_rate": sr}
     pad = torch.zeros(1, channels, target_samples - have, dtype=wave.dtype, device=wave.device)
     return {"waveform": torch.cat([wave, pad], dim=-1), "sample_rate": sr}
+
+
+def _fit_waveform_length(wave: torch.Tensor, n_samples: int) -> torch.Tensor:
+    n_samples = max(0, int(n_samples))
+    have = int(wave.shape[-1])
+    if have == n_samples:
+        return wave
+    if n_samples <= 0:
+        return wave[..., :0]
+    if have > n_samples:
+        return wave[..., :n_samples].contiguous()
+    pad = torch.zeros(
+        *wave.shape[:-1], n_samples - have, dtype=wave.dtype, device=wave.device,
+    )
+    return torch.cat([wave, pad], dim=-1)
+
+
+def _resample_waveform(wave: torch.Tensor, src_sr: int, dst_sr: int) -> torch.Tensor:
+    """Change sample rate without changing pitch or duration."""
+    src_sr = int(src_sr)
+    dst_sr = int(dst_sr)
+    if src_sr == dst_sr or wave.numel() == 0 or src_sr <= 0 or dst_sr <= 0:
+        return wave
+    try:
+        import torchaudio
+
+        return torchaudio.functional.resample(wave.float(), src_sr, dst_sr)
+    except Exception as exc:
+        log.warning("音频重采样 %s→%s 失败（%s）；改用线性插值。", src_sr, dst_sr, exc)
+        n = max(1, int(round(int(wave.shape[-1]) * dst_sr / src_sr)))
+        return torch.nn.functional.interpolate(
+            wave.float(), size=n, mode="linear", align_corners=False,
+        )
 
 
 def _align_audio_channels(wave: torch.Tensor, channels: int) -> torch.Tensor:
@@ -318,7 +446,13 @@ def _merge_generated_segment_audios(
     fps: float,
     frame_counts: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Concatenate per-segment AV audio into one timeline for merged video export."""
+    """Concatenate per-segment AV audio into one timeline for merged video export.
+
+    Pieces keep their own rate until here. Generated clips are often 32 kHz and
+    reference-video audio is often 44.1 kHz. Concatenating the raw samples and
+    stamping the first rate on the result plays the later piece at the wrong
+    pitch. Resample every piece onto the timeline rate first.
+    """
     sr = SILENT_SAMPLE_RATE
     for gen in segment_audios:
         if _audio_has_samples(gen):
@@ -338,7 +472,11 @@ def _merge_generated_segment_audios(
             sample_rate=sr,
         )
         wave = part.get("waveform")
+        part_sr = int(part.get("sample_rate") or sr)
         if isinstance(wave, torch.Tensor) and wave.ndim == 3 and wave.numel() > 0:
+            if part_sr != sr:
+                wave = _resample_waveform(wave, part_sr, sr)
+            wave = _fit_waveform_length(wave, frames_to_audio_samples(fc, fps, sr))
             max_ch = max(max_ch, int(wave.shape[1]))
             parts.append(wave)
         else:
@@ -370,6 +508,96 @@ def output_segment_indices(plan, segment_indices: list[int] | None = None) -> li
     return list(range(len(getattr(plan, "segments", None) or [])))
 
 
+def _slot_frame_count(tensor, segment_frame_counts, index: int, seg) -> int:
+    if segment_frame_counts is not None and index < len(segment_frame_counts):
+        n_frames = int(segment_frame_counts[index] or 0)
+        if n_frames > 0:
+            return n_frames
+    n_frames = int(getattr(tensor, "shape", [0])[0] or 0)
+    if n_frames > 0:
+        return n_frames
+    return int(getattr(seg, "frame_count", 0) or 0)
+
+
+def _build_mixed_audio_outputs(
+    plan,
+    images_out: list,
+    *,
+    export_segments: bool,
+    output_frame_end: int | None,
+    segment_audios: list | None,
+    segment_frame_counts: list[int] | None,
+    segment_indices: list[int] | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """One resolved mode per group: generate, source, or mute, then merge if needed."""
+    fps = float(plan.frame_rate or 24.0)
+    segs = list(getattr(plan, "segments", None) or [])
+    indices = output_segment_indices(plan, segment_indices if export_segments else None)
+    source_fallback: str | None = None
+
+    def _piece(i: int, seg, tensor) -> dict[str, Any]:
+        nonlocal source_fallback
+        gen = segment_audios[i] if segment_audios and i < len(segment_audios) else None
+        n_frames = _slot_frame_count(tensor, segment_frame_counts, i, seg)
+        audio = prepare_segment_audio_for_file_export(
+            plan, seg, audio_dict=gen if isinstance(gen, dict) else None, frame_count=n_frames,
+        )
+        if resolve_segment_audio_mode(plan, seg) == AUDIO_MODE_SOURCE:
+            origin = str(getattr(seg, "_source_audio_origin", "") or "silent")
+            notes = getattr(plan, "_audio_group_mux", None)
+            if not isinstance(notes, list):
+                notes = []
+                try:
+                    plan._audio_group_mux = notes
+                except Exception:
+                    notes = None
+            if notes is not None:
+                number = int(getattr(seg, "timeline_index", getattr(seg, "index", i))) + 1
+                notes.append(f"#{number}={origin}")
+            if origin == "silent" or audio is None:
+                source_fallback = "silent"
+        if audio is None:
+            return empty_audio_dict(SILENT_SAMPLE_RATE)
+        return audio
+
+    per_image = export_segments or (
+        len(images_out) > 1 and len(images_out) == len(indices)
+    )
+    if per_image:
+        outputs: list[dict[str, Any]] = []
+        for i, tensor in enumerate(images_out):
+            if i >= len(indices) or not (0 <= indices[i] < len(segs)):
+                outputs.append(empty_audio_dict(SILENT_SAMPLE_RATE))
+                continue
+            outputs.append(_piece(i, segs[indices[i]], tensor))
+        return outputs, source_fallback
+
+    pieces: list[dict[str, Any]] = []
+    counts: list[int] = []
+    for i, idx in enumerate(indices):
+        if not (0 <= idx < len(segs)):
+            pieces.append(empty_audio_dict(SILENT_SAMPLE_RATE))
+            counts.append(0)
+            continue
+        seg = segs[idx]
+        n_frames = _slot_frame_count(None, segment_frame_counts, i, seg)
+        counts.append(n_frames)
+        pieces.append(_piece(i, seg, None))
+    end = 0
+    if images_out and hasattr(images_out[0], "shape"):
+        end = int(images_out[0].shape[0] or 0)
+    if end <= 0:
+        end = int(output_frame_end if output_frame_end is not None else getattr(plan, "total_frames", 0) or 0)
+    if end <= 0:
+        end = sum(counts)
+    merged = _merge_generated_segment_audios(
+        plan, pieces, total_frames=end, fps=fps, frame_counts=counts,
+    )
+    if len(images_out) <= 1:
+        return [merged], source_fallback
+    return [merged] + [empty_audio_dict(SILENT_SAMPLE_RATE) for _ in images_out[1:]], source_fallback
+
+
 def build_director_audio_outputs(
     plan,
     images_out: list,
@@ -380,6 +608,7 @@ def build_director_audio_outputs(
     segment_frame_counts: list[int] | None = None,
     segment_indices: list[int] | None = None,
     audio_mode: str | None = None,
+    segment_audio_modes: list[str] | None = None,
     mute_audio: bool = False,
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Return (AUDIO list, source_fallback).
@@ -391,9 +620,26 @@ def build_director_audio_outputs(
     chunk lengths (post continuity trim) so partial re-runs stay in sync.
     ``segment_indices`` must stay aligned with ``images_out`` after released
     posters are dropped, so the remaining clip uses its own source audio.
+    ``segment_audio_modes`` is set only when groups disagree with the global
+    mode; each entry follows the same order as ``segment_audios``.
     """
     fps = float(plan.frame_rate or 24.0)
     mode = AUDIO_MODE_MUTE if mute_audio else (audio_mode or resolve_audio_mode(plan))
+    modes = [str(item) for item in segment_audio_modes] if segment_audio_modes else None
+    if modes and any(item != mode for item in modes):
+        log.info(
+            "Director audio mode: mixed (global=%s, groups=%s, task=%s)",
+            mode, ",".join(modes), getattr(plan, "global_task_key", ""),
+        )
+        return _build_mixed_audio_outputs(
+            plan,
+            images_out,
+            export_segments=export_segments,
+            output_frame_end=output_frame_end,
+            segment_audios=segment_audios,
+            segment_frame_counts=segment_frame_counts,
+            segment_indices=segment_indices,
+        )
     log.info("Director audio mode: %s (task=%s)", mode, getattr(plan, "global_task_key", ""))
 
     if mode == AUDIO_MODE_MUTE:
@@ -477,8 +723,9 @@ def build_director_audio_outputs(
                 fps,
                 audio_cache=_execution_audio_cache(plan),
             )
-            if mode == AUDIO_MODE_SOURCE and not _audio_has_samples(extracted):
-                extracted = _ref_audio_for_segment(seg, plan) or extracted
+            if mode == AUDIO_MODE_SOURCE:
+                extracted, origin = _original_pcm(plan, seg, extracted)
+                _remember_source_origin(seg, origin)
             if mode == AUDIO_MODE_SOURCE and not _audio_has_samples(extracted):
                 hint = diagnose_source_audio_failure(
                     timeline, seg.start_frame, seg.end_frame, fps
@@ -516,9 +763,13 @@ def build_director_audio_outputs(
         else None
     )
     if mode == AUDIO_MODE_SOURCE and not _audio_has_samples(extracted):
-        # Multi-segment source: use each segment's own reference audio, joined
-        # along the timeline (segments without a ref audio become silence).
-        refs = [_ref_audio_for_segment(seg, plan) for seg in (getattr(plan, "segments", None) or [])]
+        # Multi-segment source: each group's reference-video track, else its
+        # standalone ref audio. Groups with neither become silence.
+        refs = []
+        for seg in (getattr(plan, "segments", None) or []):
+            clip, origin = _original_pcm(plan, seg, None)
+            _remember_source_origin(seg, origin)
+            refs.append(clip)
         if any(a is not None for a in refs):
             extracted = _merge_generated_segment_audios(
                 plan, refs, total_frames=end, fps=fps,
@@ -551,8 +802,28 @@ def source_audio_report_note(
     audio_mode: str | None = None,
     source_fallback: str | None = None,
     segment_indices: list[int] | None = None,
+    segment_audio_modes: list[str] | None = None,
 ) -> str:
     mode = audio_mode or resolve_audio_mode(plan)
+    modes = [str(item) for item in segment_audio_modes] if segment_audio_modes else None
+    if modes and any(item != mode for item in modes):
+        idxs = segment_indices if segment_indices is not None else output_segment_indices(plan)
+        parts = []
+        for i, item in enumerate(modes):
+            if item == mode:
+                continue
+            number = int(idxs[i]) + 1 if i < len(idxs) else i + 1
+            parts.append(f"#{number}={item}")
+        listed = ", ".join(parts) if parts else "custom"
+        notes = getattr(plan, "_audio_group_mux", None) or []
+        track = f" Track: {', '.join(notes)}." if notes else ""
+        silent = ""
+        if source_fallback == "silent":
+            silent = " 没有原声的组是静音，不会回退成模型对白。"
+        return (
+            f"\n\nAudio: per-group overrides ({listed}); "
+            f"other groups follow global {mode}.{track}{silent}"
+        )
     if mode == AUDIO_MODE_MUTE:
         return "\n\nAudio: muted (silent output)."
     if mode == AUDIO_MODE_SOURCE:

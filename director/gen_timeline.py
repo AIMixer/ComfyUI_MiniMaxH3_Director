@@ -518,6 +518,8 @@ def build_gen_director_plan(
     from .segment_continuity import resolve_segment_continuity_from_prev
 
     segments: list[SegmentPlan] = []
+    from .audio_export import segment_audio_settings
+
     for idx, (start, end, seg_data) in enumerate(segment_ranges):
         if edit_mode == "global":
             seg_prompt = prompt
@@ -677,6 +679,9 @@ def build_gen_director_plan(
         else:
             seg_source = source_clips[idx].clone() if idx < len(source_clips) else None
 
+        audio_on, audio_mode = segment_audio_settings(
+            seg_data if isinstance(seg_data, dict) else None
+        )
         segments.append(
             SegmentPlan(
                 index=idx,
@@ -704,6 +709,8 @@ def build_gen_director_plan(
                     if use_global
                     else (seg_data.get("loras") if isinstance(seg_data, dict) else None)
                 ),
+                audio_override=audio_on,
+                audio_mode=audio_mode,
             )
         )
 

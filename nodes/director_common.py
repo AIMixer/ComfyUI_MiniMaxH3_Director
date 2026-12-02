@@ -13,6 +13,7 @@ from ..director.audio_export import (
     build_director_audio_outputs,
     output_segment_indices,
     resolve_audio_mode,
+    resolve_segment_audio_mode,
     source_audio_report_note,
 )
 from ..director.frame_align import pad_or_trim_frames
@@ -623,7 +624,14 @@ def finalize_director_outputs(
     split_for_audio = split_layout
     audio_frame_end = frame_count if not split_for_audio else None
     audio_mode = resolve_audio_mode(plan)
-    use_generated = audio_mode == AUDIO_MODE_GENERATE
+    mode_indices = list(audio_seg_indices or []) if split_for_audio else output_segment_indices(plan)
+    plan_segs = list(getattr(plan, "segments", None) or [])
+    segment_audio_modes = [
+        resolve_segment_audio_mode(plan, plan_segs[i] if 0 <= i < len(plan_segs) else None)
+        for i in mode_indices
+    ]
+    mixed_audio = any(item != audio_mode for item in segment_audio_modes)
+    use_generated = audio_mode == AUDIO_MODE_GENERATE or mixed_audio
     # Prefer caller-provided export lengths (post continuity trim); else match IMAGE batches.
     if segment_frame_counts is None and segment_audios and split_for_audio:
         segment_frame_counts = [int(s.shape[0]) for s in images_out]
@@ -633,9 +641,10 @@ def finalize_director_outputs(
         export_segments=split_for_audio,
         output_frame_end=audio_frame_end,
         segment_audios=segment_audios if use_generated else None,
-        segment_frame_counts=segment_frame_counts if use_generated else None,
+        segment_frame_counts=segment_frame_counts if use_generated or mixed_audio else None,
         segment_indices=audio_seg_indices if split_for_audio else None,
         audio_mode=audio_mode,
+        segment_audio_modes=segment_audio_modes if mixed_audio else None,
     )
     report = report + source_audio_report_note(
         plan,
@@ -645,7 +654,8 @@ def finalize_director_outputs(
         used_generated_audio=bool(use_generated and segment_audios),
         audio_mode=audio_mode,
         source_fallback=source_fallback,
-        segment_indices=audio_seg_indices if split_for_audio else None,
+        segment_indices=mode_indices if mixed_audio else (audio_seg_indices if split_for_audio else None),
+        segment_audio_modes=segment_audio_modes if mixed_audio else None,
     )
 
     split_source_outputs = export_segments or (is_batch and not video_batch)

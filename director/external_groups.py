@@ -341,6 +341,13 @@ def _resolve_group_ref_image_size(group, row, timeline) -> str:
     return resolve_ref_image_size(row, timeline)
 
 
+def _segment_audio_fields(row) -> tuple[bool, str]:
+    """Per-group audio switch stored on the Director timeline card."""
+    from .audio_export import segment_audio_settings
+
+    return segment_audio_settings(row if isinstance(row, dict) else None)
+
+
 def pack_r2v_group(
     *,
     prompt: str = "",
@@ -737,6 +744,7 @@ def build_plan_from_external_groups(
             row = timeline_row_for_index(timeline, int(src_index))
             if not row and isinstance(g, dict):
                 row = g
+            audio_on, audio_mode = _segment_audio_fields(row)
             segments.append(
                 SegmentPlan(
                     index=plan_idx,
@@ -757,6 +765,8 @@ def build_plan_from_external_groups(
                     loras=normalize_lora_rows(
                         (row or {}).get("loras") if isinstance(row, dict) else None
                     ),
+                    audio_override=audio_on,
+                    audio_mode=audio_mode,
                 )
             )
         else:
@@ -808,6 +818,7 @@ def build_plan_from_external_groups(
             row = timeline_row_for_index(timeline, int(src_index))
             if not row and isinstance(g, dict):
                 row = g
+            audio_on, audio_mode = _segment_audio_fields(row)
             segments.append(
                 SegmentPlan(
                     index=plan_idx,
@@ -830,6 +841,8 @@ def build_plan_from_external_groups(
                     loras=normalize_lora_rows(
                         (row or {}).get("loras") if isinstance(row, dict) else None
                     ),
+                    audio_override=audio_on,
+                    audio_mode=audio_mode,
                 )
             )
 

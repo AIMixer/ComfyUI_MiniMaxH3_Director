@@ -60,6 +60,7 @@ import {
     listCommonImageRefs,
     mountImageBatchPanel,
     flushBatchPromptInputs,
+    flushBatchAudioControls,
     normalizeImageBatchSegments,
     rebaseR2vGroupSlotsForCommon,
     renderImageBatchGroups,
@@ -2531,6 +2532,8 @@ class MiniMaxH3DirectorEditor {
                     refImageSize: spec.refImageSize
                         ? resolveSegmentRefImageSize({ refImageSize: spec.refImageSize })
                         : resolveSegmentRefImageSize(matched, this.timeline?.output),
+                    audioOverride: !!matched?.audioOverride,
+                    audioMode: matched?.audioMode,
                     ...(matched?.runEnabled != null ? { runEnabled: matched.runEnabled } : {}),
                     loras: matched?.loras,
                 });
@@ -2761,6 +2764,8 @@ class MiniMaxH3DirectorEditor {
                         // Persist per-segment「引用上段」(default true when unset).
                         continuityFromPrev: isSegmentContinuityFromPrev(clean, i),
                         refImageSize: resolveSegmentRefImageSize(clean, this.timeline.output),
+                        audioOverride: !!clean.audioOverride,
+                        ...(clean.audioOverride ? { audioMode: normalizeAudioMode(clean.audioMode) } : {}),
                         loras: normalizeLoraRows(clean.loras),
                     };
                 }),
@@ -2884,7 +2889,10 @@ class MiniMaxH3DirectorEditor {
         this._flushPromptTokenEditors();
         // Batch prompt textareas can lag behind segment objects after duration
         // normalize — always harvest DOM drafts before serializing timeline_data.
-        if (this.isImageBatch?.()) flushBatchPromptInputs(this);
+        if (this.isImageBatch?.()) {
+            flushBatchPromptInputs(this);
+            flushBatchAudioControls(this);
+        }
         if (this.isFl2vMode?.()) flushFl2vPromptDraft(this);
         this.syncFromWidgets();
         // Graph-wired external groups are invisible to widget-only readers
