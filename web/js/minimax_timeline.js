@@ -1494,7 +1494,7 @@ async function uploadToInput(file) {
 
 async function uploadVideoChunked(file, onProgress) {
     const filename = safeUploadFilename(file?.name, file?.type);
-    const uploadId = crypto.randomUUID();
+    const uploadId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
     const totalChunks = Math.ceil(file.size / MINIMAX_CHUNK_SIZE);
     for (let i = 0; i < totalChunks; i++) {
         const start = i * MINIMAX_CHUNK_SIZE;
