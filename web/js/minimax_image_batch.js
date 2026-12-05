@@ -3482,6 +3482,7 @@ export function setToolbarDisabledForBatch(editor, disabled) {
     }
     editor.root?.querySelector('[data-r="equal-n"]')?.classList.toggle("hidden", disabled);
     editor.root?.querySelector(".bd-mode")?.classList.toggle("hidden", disabled);
+    editor.syncVideoMenu?.();
 }
 
 /** r2v: fl2v-like toolbar — timeline visible; add group sits left of task select. */
@@ -3542,6 +3543,7 @@ export function setR2vToolbar(editor, enabled) {
         }
     }
     updateR2vToolbarBtns(editor);
+    editor.syncVideoMenu?.();
 }
 
 export function updateR2vToolbarBtns(editor) {

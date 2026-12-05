@@ -251,6 +251,12 @@ class SegmentPlan:
     # Per-group audio switch. Off = follow timeline.output.audioMode.
     audio_override: bool = False
     audio_mode: str = "generate"
+    # v2v only. Off (default) keeps the stock v2v path, including old workflows.
+    remake_enabled: bool = False
+    remake_mode: str = "edit"
+    remake_lora: str = ""
+    remake_merged: bool = False
+    remake_pins: list = field(default_factory=list)
 
     @property
     def frame_count(self) -> int:
@@ -966,6 +972,13 @@ def build_director_plan(
         data = seg_data if isinstance(seg_data, dict) else {}
         seg.ref_image_size = resolve_ref_image_size(data, load_timeline)
         seg.audio_override, seg.audio_mode = segment_audio_settings(data)
+        if seg.task_key == "v2v":
+            from .viggle_remake import read_remake_settings
+
+            spec = read_remake_settings(data, timeline)
+            seg.remake_enabled = bool(spec["enabled"])
+            seg.remake_mode = spec["mode"]
+            seg.remake_pins = list(spec["pins"])
 
     return DirectorPlan(
         frame_rate=float(timeline.get("frameRate") or frame_rate or 24),

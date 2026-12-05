@@ -1728,6 +1728,7 @@ export function setFl2vToolbar(editor, enabled) {
         btn.disabled = !enabled || externalLocked;
     }
     updateFl2vToolbarBtns(editor);
+    editor.syncVideoMenu?.();
 }
 
 export function updateFl2vToolbarBtns(editor) {

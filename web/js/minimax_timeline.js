@@ -327,6 +327,7 @@ function sanitizeSegmentForPayload(seg) {
         previewFrames,
         previewMime,
         imageB64,
+        remakePins,
         ...rest
     } = seg;
     return {
@@ -1087,8 +1088,31 @@ const STYLES = `
 .bd-media-card-audio{display:flex;align-items:center;justify-content:center;color:#9a9a9a;font-size:28px}
 .bd-media-card-has-video::after{content:"▶";position:absolute;right:8px;bottom:22px;width:18px;height:18px;border-radius:9px;background:rgba(0,0,0,.55);color:#fff;font-size:9px;line-height:18px;text-align:center;pointer-events:none}
 .bd-media-card-name{display:block;padding:5px 2px 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1.35}
-.bd-toolbar-wrap{display:flex;flex-direction:column;gap:4px;width:100%}
-.bd-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;width:100%}
+.bd-toolbar-wrap{display:flex;flex-direction:column;gap:4px;width:100%;position:relative;z-index:20}
+.bd-toolbar{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:6px;width:100%}
+.bd-menu{position:relative;display:inline-flex;align-items:stretch;gap:0;height:29px;box-sizing:border-box;flex:0 0 auto;padding:0;border:1px solid #4fff8f;border-radius:4px;background:#1a3a2a;overflow:visible}
+.bd-menu.hidden{display:none!important}
+.bd-menu>[data-a="video"],.bd-menu>.bd-menu-caret{margin:0!important;border:none!important;border-radius:0!important;background:transparent;box-shadow:none;height:100%;min-height:0;padding:0 12px;color:#4fff8f}
+.bd-menu>[data-a="video"]{border-radius:3px 0 0 3px!important}
+.bd-menu>.bd-menu-caret{border-left:1px solid rgba(79,255,143,.45)!important;border-radius:0 3px 3px 0!important;min-width:26px;padding:0 8px}
+.bd-menu.bd-menu-single>[data-a="video"]{border-radius:3px!important}
+.bd-menu>.bd-btn:hover{background:rgba(255,255,255,.06)}
+.bd-menu-caret.hidden{display:none!important}
+.bd-menu-list{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:128px;display:flex;flex-direction:column;gap:4px;padding:4px;background:#1a1a1a;border:1px solid #333;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.bd-menu-list.hidden{display:none!important}
+.bd-menu-list .bd-btn{width:100%;justify-content:flex-start;height:28px}
+.bd-equal-host{position:relative;display:inline-flex;align-items:center;height:29px}
+.bd-equal-host>.bd-btn{height:29px;min-height:29px}
+.bd-equal-pop{position:absolute;z-index:30;top:calc(100% + 4px);left:0;display:flex;align-items:center;flex-wrap:nowrap;gap:6px;width:max-content;padding:8px;background:#1a1a1a;border:1px solid #333;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.bd-equal-pop.hidden{display:none!important}
+.bd-equal-pop label{color:#aaa;font-size:11px;white-space:nowrap}
+.bd-equal-pop [data-a="equal-confirm"]{white-space:nowrap;flex:0 0 auto;padding:6px 18px}
+.bd-remake-task{display:inline-flex;align-items:stretch;gap:0;height:29px;margin:0;padding:0 0 0 8px;border:1px solid #2f5a40;border-radius:4px;background:#1a2a22;color:#ddd;font-size:11px;user-select:none;white-space:nowrap;box-sizing:border-box}
+.bd-remake-task.hidden{display:none!important}
+.bd-remake-task>label{display:inline-flex;align-items:center;gap:4px;margin:0;padding-right:8px;cursor:pointer}
+.bd-remake-task input{margin:0;width:13px;height:13px;accent-color:#4fff8f}
+.bd-remake-task [data-r="remake-mode"]{height:100%;margin:0;padding:0 6px;border:none;border-left:1px solid rgba(79,255,143,.4);border-radius:0 3px 3px 0;background:transparent;color:#d7ffe6;font-size:11px;cursor:pointer}
+.bd-remake-task [data-r="remake-mode"].hidden{display:none!important}
 .bd-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1;min-width:0}
 .bd-smart-split-msg{width:100%;box-sizing:border-box;font-size:11px;line-height:1.4;color:#f66;padding:0 2px;min-height:0}
 .bd-smart-split-msg.hidden{display:none!important}
@@ -1126,8 +1150,11 @@ const STYLES = `
 .bd-canvas.bd-grab{cursor:grab}
 .bd-canvas.bd-grabbing{cursor:grabbing}
 .bd-output{width:100%;box-sizing:border-box;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:#1e1e1e;border:1px solid #333;border-radius:6px}
-.bd-out-audio-wrap,.bd-out-source-wrap,.bd-out-preface-wrap{display:inline-flex;align-items:center;gap:6px}
-.bd-out-source-wrap.hidden,.bd-out-preface-wrap.hidden{display:none}
+.bd-out-audio-wrap,.bd-out-source-wrap,.bd-out-preface-wrap,.bd-out-remake-wrap{display:inline-flex;align-items:center;gap:6px}
+.bd-out-source-wrap.hidden,.bd-out-preface-wrap.hidden,.bd-out-remake-wrap.hidden,.bd-remake-extra.hidden{display:none!important}
+.bd-remake-extra{display:inline-flex;align-items:center;gap:6px}
+.bd-output .bd-out-remake-wrap label,.bd-remake-extra label{display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;line-height:1}
+.bd-output .bd-out-remake-wrap input[type=checkbox],.bd-remake-extra input[type=checkbox]{margin:0;width:13px;height:13px;flex:0 0 auto;accent-color:#4fff8f}
 .bd-output .bd-out-source-wrap label,.bd-output .bd-out-preface-wrap label{display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;line-height:1}
 .bd-output .bd-out-source-wrap input[type=checkbox],.bd-output .bd-out-preface-wrap input[type=checkbox]{margin:0;width:13px;height:13px;flex:0 0 auto;align-self:center;accent-color:#4fff8f}
 .bd-output .bd-out-source-wrap label span,.bd-output .bd-out-preface-wrap label span{line-height:1.2;display:inline-block}
@@ -1215,7 +1242,8 @@ const STYLES = `
 .bd-mode{display:flex;border:1px solid #333;border-radius:4px;overflow:hidden}
 .bd-mode button{border:none;background:#222;color:#aaa;padding:6px 12px;font-size:11px;cursor:pointer}
 .bd-mode button.active{background:#333;color:#fff}
-.bd-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+.bd-right{display:flex;align-items:center;align-self:flex-start;gap:8px;flex-wrap:wrap;flex-shrink:0;min-height:29px}
+.bd-right>.bd-btn,.bd-right .bd-tl-zoom>.bd-btn{height:29px;min-height:29px;box-sizing:border-box}
 .bd-tl-zoom{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
 .bd-tl-zoom.hidden{display:none!important}
 .bd-btn.bd-btn-zoom.active{background:#1a3a2a;color:#4fff8f;border-color:#4fff8f;box-shadow:0 0 0 1px rgba(79,255,143,.35)}
@@ -2078,6 +2106,7 @@ function parseTimeline(raw, totalFrames, fps) {
         }
         delete data.referenceVideo;
         delete data.reference_video;
+        const remakeAudioRestore = data.output?._remakeAudioRestore;
         data.output = normalizeOutputContinuity({
             mode: data.output?.mode || "long_edge",
             // Keep ResolutionSelector fields across reload (were previously dropped → always 16:9).
@@ -2102,7 +2131,12 @@ function parseTimeline(raw, totalFrames, fps) {
             continuityMode: data.output?.continuityMode ?? data.output?.continuity_mode,
             continuityRedraw: data.output?.continuityRedraw ?? data.output?.continuity_redraw,
             continuityKeepTail: data.output?.continuityKeepTail ?? data.output?.continuity_keep_tail,
+            remakeEnabled: data.output?.remakeEnabled === true || data.output?.remake_enabled === true,
+            remakeMode: (data.output?.remakeMode ?? data.output?.remake_mode) === "swap" ? "swap" : "edit",
         });
+        if (data.output.remakeEnabled && (remakeAudioRestore === "generate" || remakeAudioRestore === "source" || remakeAudioRestore === "mute")) {
+            data.output._remakeAudioRestore = normalizeAudioMode(remakeAudioRestore);
+        }
         // Infer aspectRatio from saved width/height when older payloads omitted the label.
         if (!data.output.aspectRatio && data.output.width > 0 && data.output.height > 0) {
             const rw = data.output.width;
@@ -2920,12 +2954,22 @@ class MiniMaxH3DirectorEditor {
             <div class="bd-toolbar">
                 <div class="bd-actions">
                     <button type="button" class="bd-btn bd-btn-primary hidden" data-a="r2v-add-group" data-i18n="toolbar.addRefGroup" data-i18n-title="tooltip.addRefGroup">添加素材组</button>
-                    <button type="button" class="bd-btn bd-btn-primary" data-a="video" data-i18n="toolbar.uploadVideo">上传视频</button>
-                    <button type="button" class="bd-btn" data-a="video-existing" data-i18n="mediaPicker.pickExistingVideo" data-i18n-title="mediaPicker.pickExistingHint">选已有视频</button>
-                    <button type="button" class="bd-btn" data-a="video-append" data-i18n="toolbar.appendVideo" data-i18n-title="tooltip.appendVideo">追加视频</button>
+                    <div class="bd-menu" data-r="video-menu">
+                        <button type="button" class="bd-btn bd-btn-primary" data-a="video" data-i18n="toolbar.uploadVideo">上传视频</button><button type="button" class="bd-btn bd-btn-primary bd-menu-caret" data-a="video-menu" aria-haspopup="true" data-i18n-title="tooltip.videoMenu">▾</button>
+                        <div class="bd-menu-list hidden" data-r="video-menu-list">
+                            <button type="button" class="bd-btn" data-a="video-existing" data-i18n="mediaPicker.pickExistingVideo" data-i18n-title="mediaPicker.pickExistingHint">选已有视频</button>
+                            <button type="button" class="bd-btn" data-a="video-append" data-i18n="toolbar.appendVideo" data-i18n-title="tooltip.appendVideo">追加视频</button>
+                        </div>
+                    </div>
                     <button type="button" class="bd-btn" data-a="split" data-i18n="toolbar.split">+ 分割</button>
-                    <input type="number" class="bd-num" data-r="equal-n" min="2" max="64" value="2" data-i18n-title="tooltip.equalSplitN">
-                    <button type="button" class="bd-btn" data-a="equal" data-i18n="toolbar.equalSplit">均分</button>
+                    <div class="bd-equal-host" data-r="equal-host">
+                        <button type="button" class="bd-btn" data-a="equal" data-i18n="toolbar.equalSplit" data-i18n-title="tooltip.equalSplitN">均分</button>
+                        <div class="bd-equal-pop hidden" data-r="equal-pop">
+                            <label data-i18n="toolbar.equalSplitCount">份数</label>
+                            <input type="number" class="bd-num" data-r="equal-n" min="2" max="64" value="2" style="width:56px" data-i18n-title="tooltip.equalSplitN">
+                            <button type="button" class="bd-btn bd-btn-primary" data-a="equal-confirm" data-i18n="toolbar.equalSplitConfirm">确认均分</button>
+                        </div>
+                    </div>
                     <button type="button" class="bd-btn" data-a="smart-split" data-i18n="toolbar.smartSplit" data-i18n-title="tooltip.smartSplit">智能分割</button>
                     <button type="button" class="bd-btn bd-btn-danger" data-a="del" data-i18n="toolbar.deleteSegment" data-i18n-title="tooltip.deleteSegment">删除片段</button>
                     <div class="bd-mode">
@@ -2938,6 +2982,16 @@ class MiniMaxH3DirectorEditor {
                         <span data-i18n="toolbar.selectAll">全选</span>
                     </label>
                     <select class="bd-select" data-r="global-task" title="task_type"></select>
+                    <span class="bd-remake-task hidden" data-r="remake-task">
+                        <label data-i18n-title="tooltip.remake">
+                            <input type="checkbox" data-r="remake-enabled">
+                            <span data-i18n="output.remake.label">Viggle Remake</span>
+                        </label>
+                        <select class="bd-select hidden" data-r="remake-mode" data-i18n-title="tooltip.remakeMode">
+                            <option value="edit" data-i18n="output.remake.edit">编辑</option>
+                            <option value="swap" data-i18n="output.remake.swap">换人</option>
+                        </select>
+                    </span>
                     <span class="bd-video-tag" data-r="video-name" data-i18n="toolbar.noVideo">未上传视频</span>
                 </div>
                 <div class="bd-right">
@@ -3412,8 +3466,13 @@ class MiniMaxH3DirectorEditor {
         this.controlsBar = this.root.querySelector(".bd-controls");
         this.btnVideo = this.root.querySelector('[data-a="video"]');
         this.btnVideoExisting = this.root.querySelector('[data-a="video-existing"]');
+        this.videoMenu = this.root.querySelector('[data-r="video-menu"]');
+        this.videoMenuCaret = this.root.querySelector('[data-a="video-menu"]');
+        this.videoMenuList = this.root.querySelector('[data-r="video-menu-list"]');
         this.btnFl2vAddShot = this.root.querySelector('[data-a="fl2v-add-shot"]');
         this.btnVideoAppend = this.root.querySelector('[data-a="video-append"]');
+        this.equalPop = this.root.querySelector('[data-r="equal-pop"]');
+        this.remakeTask = this.root.querySelector('[data-r="remake-task"]');
         this.outHint = this.root.querySelector('[data-r="out-hint"]');
         this.outMode = this.root.querySelector('[data-r="out-mode"]');
         this.outAspect = this.root.querySelector('[data-r="out-aspect"]');
@@ -3427,6 +3486,8 @@ class MiniMaxH3DirectorEditor {
         this.fpsInput = this.root.querySelector('[data-r="timeline-fps"]');
         this.outAudioWrap = this.root.querySelector('[data-r="out-audio-wrap"]');
         this.outAudioMode = this.root.querySelector('[data-r="out-audio-mode"]');
+        this.remakeEnabledCb = this.root.querySelector('[data-r="remake-enabled"]');
+        this.remakeMode = this.root.querySelector('[data-r="remake-mode"]');
         this.exportSourceImagesWrap = this.root.querySelector('[data-r="out-source-wrap"]');
         this.exportSourceImagesCb = this.root.querySelector('[data-r="out-export-source"]');
         this.exportPreFaceRefineWrap = this.root.querySelector('[data-r="out-preface-wrap"]');
@@ -3482,17 +3543,43 @@ class MiniMaxH3DirectorEditor {
             if (!el) return;
             el.onclick = (e) => { stopDomEvent(e); fn(); };
         };
-        bind('[data-a="video"]', () => this.pickVideoFile());
-        bind('[data-a="video-existing"]', () => { void this.pickExistingVideoFile(); });
+        bind('[data-a="video"]', () => { this.closeVideoMenu(); this.pickVideoFile(); });
+        bind('[data-a="video-menu"]', () => this.toggleVideoMenu());
+        bind('[data-a="video-existing"]', () => { this.closeVideoMenu(); void this.pickExistingVideoFile(); });
         bind('[data-a="fl2v-add-shot"]', () => openFl2vUpload(this));
         bind('[data-a="fl2v-duplicate"]', () => duplicateFl2vShot(this));
         bind('[data-a="fl2v-del"]', () => this.deleteSelectedSegment());
         bind('[data-a="fl2v-group-prev"]', () => this.stepSelectedGroup(-1));
         bind('[data-a="fl2v-group-next"]', () => this.stepSelectedGroup(1));
         bind('[data-a="r2v-add-group"]', () => addImageBatchGroup(this));
-        bind('[data-a="video-append"]', () => this.pickAppendVideoFile());
+        bind('[data-a="video-append"]', () => { this.closeVideoMenu(); this.pickAppendVideoFile(); });
         bind('[data-a="split"]', () => this.splitAtFrame(this.currentFrame));
-        bind('[data-a="equal"]', () => this.equalSplit());
+        bind('[data-a="equal"]', () => this.toggleEqualPop());
+        bind('[data-a="equal-confirm"]', () => this.confirmEqualSplit());
+        this.equalCountInput?.addEventListener("keydown", (e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+                e.preventDefault();
+                this.confirmEqualSplit();
+            } else if (e.key === "Escape") {
+                this.closeEqualPop();
+            }
+        });
+        this.root.addEventListener("click", (e) => {
+            if (!e.target.closest?.("[data-r='video-menu']")) this.closeVideoMenu();
+            if (!e.target.closest?.("[data-r='equal-host']")) this.closeEqualPop();
+        });
+        const onDocPointer = (e) => {
+            if (!this.root?.isConnected) {
+                document.removeEventListener("click", onDocPointer);
+                return;
+            }
+            if (!this.root.contains(e.target)) {
+                this.closeVideoMenu();
+                this.closeEqualPop();
+            }
+        };
+        document.addEventListener("click", onDocPointer);
         bind('[data-a="smart-split"]', () => { void this.smartSplit(); });
         bind('[data-a="del-split"]', () => this.deleteSelectedSplitPoint());
         bind('[data-a="run-select-toggle"]', () => this.toggleRunSelectMode());
@@ -3751,6 +3838,26 @@ class MiniMaxH3DirectorEditor {
         this.outExportMode.onchange = () => this.onOutputField("exportMode", this.outExportMode.value);
         if (this.outAudioMode) {
             this.outAudioMode.onchange = () => this.onOutputField("audioMode", this.outAudioMode.value);
+        }
+        if (this.remakeEnabledCb) {
+            this.remakeEnabledCb.onchange = () => {
+                this.timeline.output = this.timeline.output || {};
+                const on = !!this.remakeEnabledCb.checked;
+                const out = this.timeline.output;
+                if (on) {
+                    if (normalizeAudioMode(out.audioMode) === "generate" && !out._remakeAudioRestore) {
+                        out._remakeAudioRestore = "generate";
+                        out.audioMode = "source";
+                    }
+                } else if (out._remakeAudioRestore) {
+                    out.audioMode = normalizeAudioMode(out._remakeAudioRestore);
+                    delete out._remakeAudioRestore;
+                }
+                this.onOutputField("remakeEnabled", on);
+            };
+        }
+        if (this.remakeMode) {
+            this.remakeMode.onchange = () => this.onOutputField("remakeMode", this.remakeMode.value);
         }
         if (this.exportSourceImagesCb) {
             this.exportSourceImagesCb.onchange = () => {
@@ -5215,6 +5322,7 @@ class MiniMaxH3DirectorEditor {
             updateFl2vToolbarBtns(this);
             updateR2vToolbarBtns(this);
         }
+        this.syncVideoMenu();
         if (showVideoDup || isFl2v || isBatch) {
             this.root.querySelector('.bd-actions [data-a="del"]')?.classList.add("hidden");
         }
@@ -5271,6 +5379,7 @@ class MiniMaxH3DirectorEditor {
         }
         const isVideoEditTask = isVideoEditTaskKey(taskKey) || taskKey === "r2v";
         this.outAudioWrap?.classList.toggle("hidden", !isVideoEditTask);
+        this.syncRemakeChrome?.(taskKey);
         this.syncExportSourceImagesUI();
         if (this.outExportMode) {
             this.outExportMode.disabled = (isBatch || isFl2v) && !showBatchExport;
@@ -6607,6 +6716,7 @@ class MiniMaxH3DirectorEditor {
                 this.timeline.output = { ...out };
             }
         }
+        this.syncRemakeChrome?.();
         if (this.segmentContinuityCb) this.segmentContinuityCb.checked = isContinuityEnabled(out);
         if (this.segmentContinuityOverlap) {
             this.segmentContinuityOverlap.value = String(
@@ -6930,6 +7040,17 @@ class MiniMaxH3DirectorEditor {
         return `${timeHint}${t("output.preview.exportFramesPartial", { n: exportTotal, total })}${exportMode}`;
     }
 
+    syncRemakeChrome(taskKey = this.getTaskKey()) {
+        const show = taskKey === "v2v";
+        const on = show && !!this.timeline?.output?.remakeEnabled;
+        this.remakeTask?.classList.toggle("hidden", !show);
+        this.remakeMode?.classList.toggle("hidden", !on);
+        if (this.remakeEnabledCb) this.remakeEnabledCb.checked = !!this.timeline?.output?.remakeEnabled;
+        if (this.remakeMode) {
+            this.remakeMode.value = this.timeline?.output?.remakeMode === "swap" ? "swap" : "edit";
+        }
+    }
+
     onOutputField(key, value) {
         this.timeline.output = this.timeline.output || {
             mode: "long_edge",
@@ -6992,6 +7113,10 @@ class MiniMaxH3DirectorEditor {
             this.timeline.output.exportMode = value === "segments" ? "segments" : "all";
         } else if (key === "audioMode") {
             this.timeline.output.audioMode = normalizeAudioMode(value);
+        } else if (key === "remakeEnabled") {
+            this.timeline.output.remakeEnabled = !!value;
+        } else if (key === "remakeMode") {
+            this.timeline.output.remakeMode = value === "swap" ? "swap" : "edit";
         } else if (key === "continuityEnabled") {
             this.timeline.output.continuityEnabled = !!value;
         } else if (key === "continuityOverlapFrames") {
@@ -9843,6 +9968,55 @@ class MiniMaxH3DirectorEditor {
         this.updateSplitPointUI();
     }
 
+    syncVideoMenu() {
+        const menu = this.videoMenu;
+        if (!menu) return;
+        const mainHidden = !!this.btnVideo?.classList.contains("hidden");
+        const extraHidden = !!this.btnVideoExisting?.classList.contains("hidden")
+            && !!this.btnVideoAppend?.classList.contains("hidden");
+        menu.classList.toggle("hidden", mainHidden);
+        menu.classList.toggle("bd-menu-single", extraHidden);
+        this.videoMenuCaret?.classList.toggle("hidden", mainHidden || extraHidden);
+        if (mainHidden || extraHidden) this.closeVideoMenu();
+        const equalBtn = this.root?.querySelector('[data-a="equal"]');
+        if (equalBtn?.classList.contains("hidden")) this.closeEqualPop();
+        else this.equalCountInput?.classList.remove("hidden");
+    }
+
+    toggleVideoMenu() {
+        if (!this.videoMenuList || this.videoMenuCaret?.classList.contains("hidden")) return;
+        const open = this.videoMenuList.classList.contains("hidden");
+        this.videoMenuList.classList.toggle("hidden", !open);
+        if (open) this.closeEqualPop();
+    }
+
+    closeVideoMenu() {
+        this.videoMenuList?.classList.add("hidden");
+    }
+
+    toggleEqualPop() {
+        const btn = this.root?.querySelector('[data-a="equal"]');
+        if (!this.equalPop || btn?.classList.contains("hidden") || btn?.disabled) return;
+        const open = this.equalPop.classList.contains("hidden");
+        this.equalPop.classList.toggle("hidden", !open);
+        if (open) {
+            this.closeVideoMenu();
+            this.equalCountInput?.focus();
+            this.equalCountInput?.select();
+        }
+    }
+
+    closeEqualPop() {
+        this.equalPop?.classList.add("hidden");
+    }
+
+    confirmEqualSplit() {
+        const n = parseInt(this.equalCountInput?.value || "2", 10);
+        if (!n || n < 2) return;
+        this.equalSplit();
+        this.closeEqualPop();
+    }
+
     equalSplit() {
         if (this.isGenMode()) {
             this.genEqualSplit();
@@ -12467,7 +12641,10 @@ class MiniMaxH3DirectorEditor {
         this._pauseSettling = true;
         cancelAnimationFrame(this._playRaf);
         this._playRaf = null;
-        this.stageVideo?.pause();
+        if (this.stageVideo) {
+            this.stageVideo.pause();
+            this.stageVideo.muted = true;
+        }
         this.root.querySelector('[data-a="play"]').textContent = "▶";
         this._resizeObserver?.disconnect();
 
@@ -12496,10 +12673,34 @@ class MiniMaxH3DirectorEditor {
         const total = this.getTotalFrames();
         if (total < 1) return;
         if (this.currentFrame >= total) this.currentFrame = 0;
-        await this._ensureStageReadyForFrame(this.currentFrame);
-        if (!this.isPlaying) return;
         const v = this.stageVideo;
         if (!v) return;
+        // Unmute before the first await so the click that started playback can open the soundtrack.
+        v.muted = false;
+        v.volume = 1;
+        this._syncStagePreview(this.currentFrame, { force: true });
+        try {
+            await v.play();
+        } catch (err) {
+            // A seek can abort the first play(). Only a permission block means the
+            // soundtrack cannot start; keep the picture moving in that case.
+            if (err && err.name === "NotAllowedError") {
+                v.muted = true;
+                try {
+                    await v.play();
+                } catch {
+                    this._nativePlayFailed = true;
+                }
+            }
+        }
+        if (!this.isPlaying) {
+            v.pause();
+            v.muted = true;
+            return;
+        }
+        if (this._nativePlayFailed) return;
+        await this._ensureStageReadyForFrame(this.currentFrame);
+        if (!this.isPlaying) return;
         try {
             await v.play();
         } catch {
