@@ -153,6 +153,21 @@ class MiniMaxH3Director:
                         ),
                     },
                 ),
+                "pih3_steps": (
+                    ["off", "2 steps", "4 steps"],
+                    {
+                        "default": "off",
+                        "tooltip": (
+                            "pi-H3 v1.5（2/4 步 DWD）。off = 标准 25 步扩散。"
+                            "选 2 或 4 步时：自动加载 pi-H3 v1.5 DWD 适配器"
+                            "（models/loras/pi_h3_1_5_{2,4}step_dwd_adapter_int8_convrot.safetensors），"
+                            "强制 euler + 手动 sigmas（2 步：1.0, 0.857143, 0；"
+                            "4 步：1.0, 0.96774, 0.90000, 0.66667, 0），"
+                            "视频用 DWD 解码（不用视频 VAE），音频仍用音频 VAE。"
+                            "需要先安装 ComfyUI-piFlow。步数/调度器/sigmas 口会被忽略。"
+                        ),
+                    },
+                ),
                 "sampler": (
                     comfy.samplers.KSampler.SAMPLERS,
                     {
@@ -319,6 +334,7 @@ class MiniMaxH3Director:
         sigmas=None,
         vsr=None,
         steps=25,
+        pih3_steps="off",
         sampler="res_multistep",
         scheduler="simple",
         cfg=1.0,
@@ -371,6 +387,7 @@ class MiniMaxH3Director:
                     cfg=cfg,
                     seed=seed,
                     steps=steps,
+                    pih3_steps=pih3_steps,
                     sampler=sampler,
                     scheduler=scheduler,
                     sigmas=sigmas,
