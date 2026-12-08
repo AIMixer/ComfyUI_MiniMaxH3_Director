@@ -868,6 +868,24 @@ def match_export_opening_grade(
                 exc,
             )
             _grade_pull_cpu(out, last, weights, int(blur))
+    # >>> TONE MATCH FIX (2026-12-07) >>>
+    # The low-frequency grade above moves brightness; it cannot undo the r2v
+    # contrast stretch (means barely move, std +6% per channel). CDF-match
+    # the opening tone to the previous tail -- the correction validated on
+    # real frames 191 -> 192. Whole-segment correction (TONE_MATCH_TAIL = 1.0
+    # in continuity_tone_match.py): the darkening persists through the whole
+    # clip and compounds one step per join, so the correction must not decay.
+    try:
+        from .continuity_tone_match import match_opening_tone_to_prev
+
+        out = match_opening_tone_to_prev(out, guide, frames=n)
+    except Exception as exc:  # never break the export on a grade failure
+        log.warning(
+            "Segment continuity: opening tone match skipped (%s: %s)",
+            type(exc).__name__,
+            exc,
+        )
+    # <<< TONE MATCH FIX <<<
     log.info(
         "Segment continuity: export opening grade %df weight=%.2f blur=%d",
         n,
