@@ -6,6 +6,26 @@
 
 ![MiniMaxH3Director 工作流截图](docs/screenshot.png)
 
+## 💎 赞助商
+
+*赞助商按时间顺序排列；均推荐注册使用。*
+
+<table>
+  <tr>
+    <td width="25%" align="center" bgcolor="#f6f8fa">
+      <a href="https://metaso.cn/minimax-h3/?s=AIMixer"><img src="docs/sponsor_metaso.png" width="180" alt="秘塔科技 Meta Sota"></a>
+    </td>
+    <td align="left">
+      <strong><a href="https://metaso.cn/minimax-h3/?s=AIMixer">MiniMax H3 视频生成 API｜秘塔科技</a></strong><br>
+      秘塔科技提供高性价比的 MiniMax H3 视频生成服务：<br>
+      视频生成1分钱一秒，我们准备了8000张GPU支撑服务：<br>
+      768P 低至0.01元/秒，1080P 低至0.016元/秒。<br>
+      支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br>
+      🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=AIMixer">ComfyUI MiniMax H3 Director专属链接注册</a>，即可领取赠送额度及专属优惠。
+    </td>
+  </tr>
+</table>
+
 ## 功能介绍
 
 **MiniMaxH3Director** 是面向长视频、多段生成的 MiniMax H3 导演台节点，把分段计划、条件编码、采样解码和导出整合在一个节点里。底层走官方 `MiniMaxH3ImageToVideo` / `MiniMaxH3ReferenceToVideo` + `MiniMaxH3SigmaShift` + `KSampler` + AV 分离解码链路，原生输出立体声音频。

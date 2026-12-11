@@ -7,6 +7,26 @@ Repository: [AIMixer/ComfyUI_MiniMaxH3_Director](https://github.com/AIMixer/Comf
 
 ![MiniMaxH3Director workflow screenshot](docs/screenshot.png)
 
+## 💎 Sponsors
+
+*Sponsors are listed in chronological order; all are recommended for registration and use.*
+
+<table>
+  <tr>
+    <td width="25%" align="center" bgcolor="#f6f8fa">
+      <a href="https://metaso.cn/minimax-h3/?s=AIMixer"><img src="docs/sponsor_metaso.png" width="180" alt="Meta Sota"></a>
+    </td>
+    <td align="left">
+      <strong><a href="https://metaso.cn/minimax-h3/?s=AIMixer">MiniMax H3 Video Generation API — Meta Sota</a></strong><br>
+      Meta Sota offers cost-effective MiniMax H3 video generation:<br>
+      Video generation starts at 0.01 RMB/sec, backed by 8,000 GPUs:<br>
+      768P from 0.01 RMB/sec, 1080P from 0.016 RMB/sec.<br>
+      Supports direct 30-second video output, OpenAI-compatible API, and ComfyUI — cheaper than local deployment.<br>
+      🎁 Register via the <a href="https://metaso.cn/minimax-h3/?s=AIMixer">ComfyUI MiniMax H3 Director exclusive link</a> to claim free credits and exclusive offers.
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 **MiniMaxH3Director** is a single-node director for long-form, multi-segment MiniMax H3 audio–video generation — timeline planning, conditioning, sampling, AV decode, and export in one place. It wraps the official `MiniMaxH3ImageToVideo` / `MiniMaxH3ReferenceToVideo` + `MiniMaxH3SigmaShift` + `KSampler` pipeline with native stereo audio.
