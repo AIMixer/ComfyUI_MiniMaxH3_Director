@@ -136,15 +136,32 @@ def _unpack_node_output(out):
     raise RuntimeError(f"Unexpected node output: {type(out)!r}")
 
 
-def _decode_av_latent(samples, vae, audio_vae, *, decode_audio: bool = True):
+def _decode_av_latent(samples, vae, audio_vae, *, decode_audio: bool = True, pih3: bool = False):
     """Same as official r2v: VAEDecode + VAEDecodeAudio both take the AV latent.
 
     VAEDecode unbinds the video stream; VAEDecodeAudio unbinds the audio stream.
     Official VAE already writes pixels to ``intermediate_device()`` (CPU by default).
-    """
-    from nodes import VAEDecode
 
-    images, = VAEDecode().decode(vae, samples)
+    pi-H3 DWD (pih3=True): the video pixels were predicted directly by the
+    DWD head at the last sampling step, so decode them with piFlow's
+    DWDDecode instead of the video VAE. Audio still uses the audio VAE.
+    If no DWD pixels exist for this latent (e.g. a custom Refine model
+    without the adapter), fall back to the video VAE and log a warning.
+    """
+    if pih3:
+        try:
+            from .pih3 import decode_pih3_video
+
+            images = decode_pih3_video(samples)
+        except RuntimeError as exc:
+            log.warning("pi-H3 DWD decode unavailable (%s); falling back to video VAE.", exc)
+            from nodes import VAEDecode
+
+            images, = VAEDecode().decode(vae, samples)
+    else:
+        from nodes import VAEDecode
+
+        images, = VAEDecode().decode(vae, samples)
     if not decode_audio or audio_vae is None:
         return images, empty_audio_dict()
     try:
@@ -423,6 +440,7 @@ def execute_director_plan_core(
     sampler: str = "res_multistep",
     scheduler: str = "simple",
     sigmas=None,
+    pih3_steps="off",
     shift_video: float = 12.0,
     shift_audio: float = 3.0,
     clear_vram_between_segments: bool = True,
@@ -449,6 +467,33 @@ def execute_director_plan_core(
     node_id = resolve_segment_cache_key(cache_name, node_id)
     plan.sample_seed = int(seed)
     plan.sample_cfg = float(cfg)
+    # pi-H3 v1.5 (2/4 steps, DWD): force steps + euler + manual sigmas.
+    # The adapter is applied per segment below; video decode switches to DWD
+    # in _decode_av_latent. The Director's own sigmas input is overridden.
+    try:
+        from .pih3 import (
+            apply_pih3_adapter,
+            parse_pih3_steps,
+            pih3_adapter_file,
+            pih3_sigmas,
+        )
+    except ImportError as exc:
+        if str(pih3_steps).strip().lower() not in ("off", "none", "0", "", "false"):
+            raise RuntimeError(
+                "MiniMax H3 Director: pi-H3 mode needs director/pih3.py, but it "
+                "could not be imported (%s). Copy pih3.py into the Director's "
+                "director/ folder." % exc
+            ) from exc
+        apply_pih3_adapter = parse_pih3_steps = pih3_adapter_file = pih3_sigmas = None
+        pih3_n = 0
+        pih3_on = False
+    else:
+        pih3_n = parse_pih3_steps(pih3_steps)
+        pih3_on = pih3_n in (2, 4)
+        if pih3_on:
+            steps = int(pih3_n)
+            sampler = "euler"
+            sigmas = pih3_sigmas(pih3_n)
     plan.sample_steps = int(steps)
     plan.sample_sampler = str(sampler or "")
     plan.sample_scheduler = str(scheduler or "")
@@ -516,6 +561,12 @@ def execute_director_plan_core(
         reports.append(
             "Sample: official MiniMaxH3SigmaShift → BasicScheduler → "
             "BasicGuider/CFGGuider → SamplerCustomAdvanced."
+        )
+    if pih3_on:
+        reports.append(
+            "pi-H3 v1.5: %d-step DWD adapter (%s), euler, manual sigmas; "
+            "video decoded by DWD (no VAE decoder), audio by audio VAE."
+            % (pih3_n, pih3_adapter_file(pih3_n))
         )
     # One timestamp folder per execute so all segments of this run stay together.
     mp4_run_dir = new_segment_mp4_run_dir(plan)
@@ -729,6 +780,12 @@ def execute_director_plan_core(
             seg_model = apply_segment_loras(seg_model, getattr(seg, "loras", None))
             reports.append(
                 f"Segment {ui_idx + 1}/{timeline_seg_total}: LoRA → {seg_lora_label}"
+            )
+        if pih3_on:
+            seg_model = apply_pih3_adapter(seg_model, pih3_n)
+            reports.append(
+                f"Segment {ui_idx + 1}/{timeline_seg_total}: pi-H3 → "
+                f"{pih3_adapter_file(pih3_n)}"
             )
         will_refine = refine_will_sample(plan, seg)
         confirm_first = confirm_first_pass_enabled(plan)
@@ -1035,7 +1092,13 @@ def execute_director_plan_core(
                     latent,
                     vae=vae,
                     context_length=context_n,
-                    context_latent=prev_av,
+                    # pi-H3/DWD (v3): pin from VAE-encoded DWD tail frames, not the
+                    # raw latent tail. pi-H3 was trained with VAE-encoded image
+                    # conditioning (first/last frame), not raw latent pins, so the
+                    # latent pin does not anchor the continuation in DWD mode and
+                    # the seam jumps. The VAE-encoded DWD frames are the conditioning
+                    # format pi-H3 knows how to follow.
+                    context_latent=None if (pih3_on and prev_tail is not None) else prev_av,
                     context_frames=prev_tail,
                     # Always pass export audio so a canvas-mismatch fallback
                     # (Refine upscale) can still pin audio from the decoded tail.
@@ -1390,7 +1453,7 @@ def execute_director_plan_core(
                         phase="decode", phase_value=0, phase_max=1, **meta,
                     )
                     first_pass_gpu, _ = _decode_av_latent(
-                        samples, vae, audio_vae, decode_audio=False,
+                        samples, vae, audio_vae, decode_audio=False, pih3=pih3_on,
                     )
                     pre_export = first_pass_gpu.detach().cpu().float()
                 except Exception as exc:
@@ -1453,7 +1516,7 @@ def execute_director_plan_core(
                     phase="decode", phase_value=0, phase_max=1, **meta,
                 )
                 decoded_p, audio_p = _decode_av_latent(
-                    latent, vae, audio_vae, decode_audio=decode_audio,
+                    latent, vae, audio_vae, decode_audio=decode_audio, pih3=pih3_on,
                 )
                 decoded_p, audio_p = _trim_decoded_to_export(
                     decoded_p,
@@ -1550,7 +1613,7 @@ def execute_director_plan_core(
         )
         t_decode = time.perf_counter()
         decoded, audio_dict = _decode_av_latent(
-            samples, vae, audio_vae, decode_audio=decode_audio,
+            samples, vae, audio_vae, decode_audio=decode_audio, pih3=pih3_on,
         )
         # Default: crop free region back to UI length. 「保完整」keeps sample-trim
         # (the 17k+5 remainder). Next pin uses trim+export.
