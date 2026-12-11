@@ -9,7 +9,7 @@ Repository: [AIMixer/ComfyUI_MiniMaxH3_Director](https://github.com/AIMixer/Comf
 
 ## 💎 Sponsors
 
-*Sponsors are listed in chronological order; all are recommended for registration and use.*
+*Thanks to the following sponsors for supporting this project:*
 
 <table>
   <tr>
