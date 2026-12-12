@@ -13508,15 +13508,22 @@ function clearAllDirectorRunStatus() {
     }
 }
 
+/** Every node that mounts the Director timeline UI (stock + Tela engine variant). */
+const DIRECTOR_NODE_CLASSES = new Set([
+    "MiniMaxH3Director",
+    "ComfyMiniMaxH3Director",
+    "MiniMaxH3DirectorTela",
+]);
+
 /** Old workflows may still list removed output slots (e.g. segment_images). */
 function isMiniMaxH3DirectorNode(node) {
     const cls = node?.comfyClass || node?.type || "";
-    return cls === "MiniMaxH3Director" || cls === "ComfyMiniMaxH3Director";
+    return DIRECTOR_NODE_CLASSES.has(cls);
 }
 
 function isDirectorNodeDef(nodeType, nodeData) {
     const cls = nodeType?.comfyClass || nodeData?.name || "";
-    return cls === "MiniMaxH3Director" || cls === "ComfyMiniMaxH3Director";
+    return DIRECTOR_NODE_CLASSES.has(cls);
 }
 
 function stripDeprecatedDirectorOutputs(node) {

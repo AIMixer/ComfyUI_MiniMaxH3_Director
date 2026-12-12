@@ -63,11 +63,12 @@ class MiniMaxH3DirectorTela:
                      "tooltip": "Tela sampling steps. Turbo LoRAs usually want 4-8."},
                 ),
                 "sampler": (
-                    "STRING",
+                    ["lcm", "euler", "piflow", "res_multistep", "er_sde",
+                     "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_3m_sde"],
                     {"default": "euler",
                      "tooltip": (
-                         "Any Tela sampler: lcm, euler, piflow, res_2s, euler_ancestral, "
-                         "res_multistep, dpmpp_2m, dpmpp_2m_sde, er_sde, dpmpp_3m_sde."
+                         "Tela render --sampler. res_multistep needs a Tela ABI 5 runtime "
+                         "(v0.5.8+) with a matching adapter LoRA."
                      )},
                 ),
                 "vram_budget": (
@@ -87,6 +88,26 @@ class MiniMaxH3DirectorTela:
             "optional": {
                 "i2v_groups": ("MMX_DIR_GROUP", {"tooltip": "External i2v/t2v group(s)."}),
                 "r2v_groups": ("MMX_DIR_GROUP", {"tooltip": "External r2v group(s)."}),
+                "refine": (
+                    "MMX_DIR_REFINE",
+                    {
+                        "tooltip": (
+                            "Optional MiniMax H3 Director Refine. Wired = every segment takes a "
+                            "second sampling pass on the raw Tela latent (never decoded in between), "
+                            "then the whole clip is decoded once. Unwired = single pass."
+                        ),
+                    },
+                ),
+                "vsr": (
+                    "MMX_DIR_VSR",
+                    {
+                        "tooltip": (
+                            "Optional MiniMax H3 Director RelayVSR. When wired, the finished "
+                            "clip gets one RelayVSR upscale pass after every segment is stitched "
+                            "(audio and frame count stay unchanged). Unwired = no pass."
+                        ),
+                    },
+                ),
             },
         }
 
@@ -117,6 +138,8 @@ class MiniMaxH3DirectorTela:
         unique_id=None,
         i2v_groups=None,
         r2v_groups=None,
+        vsr=None,
+        refine=None,
     ):
         plan = prepare_director_plan(
             timeline_data=timeline_data,
@@ -143,6 +166,8 @@ class MiniMaxH3DirectorTela:
             vram_budget=vram_budget,
             shift_video=shift_video,
             shift_audio=shift_audio,
+            vsr=vsr,
+            refine=refine,
         )
 
         return (images, audio, float(plan.frame_rate), int(images.shape[0]))
