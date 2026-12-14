@@ -9,6 +9,7 @@ from .nodes.conditioning import (
     MiniMaxH3DirectorPlannerConditioning,
 )
 from .nodes.director import MiniMaxH3Director
+from .nodes.director_tela import MiniMaxH3DirectorTela
 from .nodes.director_refine import MiniMaxH3DirectorRefine
 from .nodes.director_selflift import MiniMaxH3DirectorSelfLift
 from .nodes.director_semantic_bridge import MiniMaxH3DirectorSemanticBridge
@@ -27,6 +28,7 @@ NODE_CLASS_MAPPINGS = {
     "MiniMaxH3DirectorSemanticBridge": MiniMaxH3DirectorSemanticBridge,
     "MiniMaxH3DirectorFaceRefine": MiniMaxH3DirectorFaceRefine,
     "MiniMaxH3DirectorRelayVSR": MiniMaxH3DirectorRelayVSR,
+    "MiniMaxH3DirectorTela": MiniMaxH3DirectorTela,
     # Legacy type id kept so older workflows still load.
     "ComfyMiniMaxH3Director": MiniMaxH3Director,
     "MiniMaxH3DirectorConditioning": MiniMaxH3DirectorConditioning,
@@ -45,6 +47,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "MiniMaxH3DirectorSemanticBridge": "MiniMax H3 Director Semantic Bridge",
     "MiniMaxH3DirectorFaceRefine": "MiniMax H3 Director FaceRefine",
     "MiniMaxH3DirectorRelayVSR": "MiniMax H3 Director RelayVSR",
+    "MiniMaxH3DirectorTela": "MiniMax H3 Director (Tela)",
     "ComfyMiniMaxH3Director": "MiniMaxH3Director",
     "MiniMaxH3DirectorConditioning": "MiniMax H3 Director Conditioning",
     "MiniMaxH3DirectorPlannerConditioning": "MiniMax H3 Director Planner Conditioning",
