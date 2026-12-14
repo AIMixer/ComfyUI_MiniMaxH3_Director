@@ -157,12 +157,43 @@ def _materialize_ref_audio(ref, plan=None) -> dict[str, Any] | None:
     return None
 
 
+def _is_shared_ref_audio(ref, plan) -> bool:
+    """True when ``ref`` is the global/common (公共参数) audio, not the group's own.
+
+    Plans hand the same shared objects to every group, so identity is enough
+    and a group's own upload of the same file keeps starting at its head.
+    """
+    return any(shared is ref for shared in (getattr(plan, "global_ref_audios", None) or []))
+
+
+def _skip_audio_frames(audio: dict[str, Any], frames: int, fps: float) -> dict[str, Any]:
+    """Drop the first ``frames`` worth of samples (may leave an empty clip)."""
+    sr = int(audio.get("sample_rate") or SILENT_SAMPLE_RATE)
+    skip = frames_to_audio_samples(frames, fps, sr)
+    if skip <= 0:
+        return audio
+    wave = audio["waveform"]
+    return {"waveform": wave[..., skip:].contiguous(), "sample_rate": sr}
+
+
 def _ref_audio_for_segment(seg, plan=None) -> dict[str, Any] | None:
-    """First usable standalone reference audio (``<Audio N>``)."""
+    """First usable standalone reference audio (``<Audio N>``).
+
+    A shared (common) clip is one track for the whole timeline, so each group
+    gets its own window of it from ``start_frame``. A group's own clip still
+    starts from its head.
+    """
     for ref in (getattr(seg, "ref_audios", None) or []):
         audio = _materialize_ref_audio(ref, plan)
         if _audio_has_samples(audio):
-            return _normalize_audio(audio)
+            audio = _normalize_audio(audio)
+            start = int(getattr(seg, "start_frame", 0) or 0)
+            if plan is not None and start > 0 and _is_shared_ref_audio(ref, plan):
+                fps = float(getattr(plan, "frame_rate", 24) or 24)
+                audio = _skip_audio_frames(audio, start, fps)
+                if not _audio_has_samples(audio):
+                    return None
+            return audio
     return None
 
 
