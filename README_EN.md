@@ -17,12 +17,13 @@ Repository: [AIMixer/ComfyUI_MiniMaxH3_Director](https://github.com/AIMixer/Comf
       <a href="https://metaso.cn/minimax-h3/?s=AIMixer"><img src="docs/sponsor_metaso.png" width="180" alt="Meta Sota"></a>
     </td>
     <td align="left">
-      <strong><a href="https://metaso.cn/minimax-h3/?s=AIMixer">MiniMax H3 Video Generation API — Meta Sota</a></strong><br>
-      Meta Sota offers cost-effective MiniMax H3 video generation:<br>
-      Video generation starts at 0.01 RMB/sec, backed by 8,000 GPUs:<br>
-      768P from 0.01 RMB/sec, 1080P from 0.016 RMB/sec.<br>
-      Supports direct 30-second video output, OpenAI-compatible API, and ComfyUI — cheaper than local deployment.<br>
-      🎁 Register via the <a href="https://metaso.cn/minimax-h3/?s=AIMixer">ComfyUI MiniMax H3 Director exclusive link</a> to claim free credits and exclusive offers.
+      <strong><a href="https://metaso.cn/minimax-h3/?s=AIMixer">视频生成 API｜秘塔科技</a></strong><br>
+      【MiniMax H3】视频生成1分钱一秒，我们准备了8000张GPU支撑服务：<br>
+      768P 低至0.01元/秒，1080P 低至0.016元/秒。<br>
+      支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br>
+      【HappyWan】限时折扣：5.8折！<br>
+      <br>
+      🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=AIMixer">ComfyUI MiniMax H3 Director专属链接注册</a>，即可领取赠送额度及专属优惠。
     </td>
   </tr>
 </table>
