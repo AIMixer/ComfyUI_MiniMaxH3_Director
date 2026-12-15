@@ -10,6 +10,7 @@ import {
 import { injectExternalGroupsWitness } from "./minimax_external_witness.js";
 import { collectSelfLiftWitness } from "./minimax_selflift.js";
 import { collectSemanticBridgeWitness } from "./minimax_semantic_bridge.js";
+import { t, onLocaleChange } from "./minimax_i18n.js";
 
 const REFINE_CLASS = "MiniMaxH3DirectorRefine";
 const SELFLIFT_CLASS = "MiniMaxH3DirectorSelfLift";
@@ -376,82 +377,87 @@ function directorValue(node, name, fallback) {
     return value == null || value === "" ? fallback : value;
 }
 
-/** Fingerprint key → what the user actually changed. */
-const CACHE_DIFF_LABELS = {
+/** Fingerprint key → i18n key (labels that change per language). */
+const CACHE_DIFF_LABEL_KEYS = {
+    start: "refine.diff.start",
+    end: "refine.diff.end",
+    prompt: "refine.diff.prompt",
+    negative: "refine.diff.negative",
+    task_key: "refine.diff.taskKey",
+    width: "refine.diff.width",
+    height: "refine.diff.height",
+    frame_rate: "refine.diff.frameRate",
+    output_mode: "refine.diff.outputMode",
+    refs: "refine.diff.refs",
+    ref_audios: "refine.diff.refAudios",
+    ref_videos: "refine.diff.refVideos",
+    ref_video: "refine.diff.refVideo",
+    ref_video_start: "refine.diff.refVideoStart",
+    source_video: "refine.diff.sourceVideo",
+    continuity: "refine.diff.continuity",
+    continuity_overlap: "refine.diff.continuityOverlap",
+    continuity_mode: "refine.diff.continuityMode",
+    continuity_redraw: "refine.diff.continuityRedraw",
+    continuity_keep_tail: "refine.diff.continuityKeepTail",
+    steps: "refine.diff.steps",
+    sampler: "refine.diff.sampler",
+    scheduler: "refine.diff.scheduler",
+    sigmas: "refine.diff.sigmas",
+    sigmas_source: "refine.diff.sigmasSource",
+    shift_video: "refine.diff.shiftVideo",
+    shift_audio: "refine.diff.shiftAudio",
+    "<invalid-meta>": "refine.diff.invalidMeta",
+    external_wiring: "refine.diff.externalWiring",
+    external_prompt: "refine.diff.externalPrompt",
+    external_length: "refine.diff.externalLength",
+    external_shift: "refine.diff.externalShift",
+    external_media: "refine.diff.externalMedia",
+    external_other: "refine.diff.externalOther",
+    external_groups_off: "refine.diff.externalGroupsOff",
+    "<unverified-external>": "refine.diff.unverifiedExternal",
+    sl_split: "refine.diff.slSplit",
+    sl_high: "refine.diff.slHigh",
+    sl_trans: "refine.diff.slTrans",
+    sl_scale: "refine.diff.slScale",
+    sl_model: "refine.diff.slModel",
+    sl_samp: "refine.diff.slSamp",
+    sl_carry: "refine.diff.slCarry",
+    sl_up: "refine.diff.slUp",
+    sl_chunk: "refine.diff.slChunk",
+    sl_tile: "refine.diff.slTile",
+    sl_tiles: "refine.diff.slTiles",
+    sl_overlap: "refine.diff.slOverlap",
+    sl_hires_model: "refine.diff.slHiresModel",
+    sb_adapter: "refine.diff.sbAdapter",
+    refine_mode: "refine.diff.refineMode",
+    refine_passes: "refine.diff.refinePasses",
+    refine_seed_mode: "refine.diff.refineSeedMode",
+    refine_seed: "refine.diff.refineSeed",
+    refine_target: "refine.diff.refineTarget",
+    refine_sampler: "refine.diff.refineSampler",
+    refine_sigmas: "refine.diff.refineSigmas",
+    refine_sigmas_wired: "refine.diff.refineSigmasWired",
+    refine_sample_model: "refine.diff.refineSampleModel",
+    refine_skip_fl2v: "refine.diff.refineSkipFl2v",
+};
+
+const CACHE_DIFF_STATIC_LABELS = {
     seed: "seed",
-    start: "片段起点",
-    end: "片段终点（时间范围变化）",
-    prompt: "提示词",
-    negative: "反向提示词",
-    task_key: "生成模式",
-    width: "宽度",
-    height: "高度",
-    frame_rate: "帧率",
-    output_mode: "输出模式",
-    refs: "参考图片",
-    ref_audios: "参考音频",
-    ref_videos: "参考视频",
-    ref_video: "参考视频",
-    ref_video_start: "参考视频起点",
-    source_video: "源视频",
-    continuity: "段间连续性",
-    continuity_overlap: "上下文帧数",
-    continuity_mode: "引导方式",
-    continuity_redraw: "重绘幅度",
-    continuity_keep_tail: "保完整",
     cfg: "CFG",
-    steps: "一采步数",
-    sampler: "一采采样器",
-    scheduler: "调度器",
-    sigmas: "一采噪声表",
-    sigmas_source: "一采 SIGMAS 接线",
-    shift_video: "视频 shift",
-    shift_audio: "音频 shift",
-    "<invalid-meta>": "缓存信息损坏",
-    external_wiring: "外接组接线",
-    external_prompt: "外接组提示词",
-    external_length: "外接组时长",
-    external_shift: "外接组时间轴推移",
-    external_media: "外接组参考素材",
-    external_other: "外接组其他参数",
-    external_groups_off: "外接组（缓存写入后接线已断开）",
-    "<unverified-external>": "未记录外接组（旧版写入）",
     selflift: "SelfLift",
-    sl_split: "SelfLift 分段方式",
-    sl_high: "SelfLift 高清步数",
-    sl_trans: "SelfLift 过渡步",
-    sl_scale: "SelfLift 低清倍率",
-    sl_model: "SelfLift 3D 权重",
-    sl_samp: "SelfLift 采样器",
-    sl_carry: "SelfLift 低清承接",
     sl_rho: "SelfLift rho",
     sl_wmin: "SelfLift w_min",
     sl_wmax: "SelfLift w_max",
-    sl_up: "SelfLift 插值",
-    sl_chunk: "SelfLift 时间分块",
-    sl_tile: "SelfLift 空间分块",
-    sl_tiles: "SelfLift 分块数",
-    sl_overlap: "SelfLift 分块重叠",
-    sl_hires_model: "SelfLift 高清模型",
     semantic_bridge: "Semantic Bridge",
-    sb_adapter: "Semantic Bridge 权重",
     sb_alpha: "Semantic Bridge alpha",
     sb_mag: "Semantic Bridge magnitude_match",
     refine: "Refine",
-    refine_mode: "二采模式",
-    refine_passes: "二采次数",
-    refine_seed_mode: "二采 seed",
-    refine_seed: "二采独立种子",
-    refine_target: "二采目标画布",
-    refine_sampler: "二采采样器",
-    refine_sigmas: "二采噪声表",
-    refine_sigmas_wired: "二采 SIGMAS 接线",
-    refine_sample_model: "二采模型",
-    refine_skip_fl2v: "跳过 fl2v 二采",
 };
 
 function diffLabel(key) {
-    return CACHE_DIFF_LABELS[key] || key;
+    const i18nKey = CACHE_DIFF_LABEL_KEYS[key];
+    if (i18nKey) return t(i18nKey);
+    return CACHE_DIFF_STATIC_LABELS[key] || key;
 }
 
 /**
@@ -464,20 +470,24 @@ function externalMismatchLine(data) {
     const rows = Array.isArray(data?.segments) ? data.segments : [];
     const bad = rows.filter((row) => !row?.matches);
     if (!bad.length) return "";
+    const sep = t("refine.listSep");
     const reasons = (row) => {
         const keys = (Array.isArray(row?.diff_keys) ? row.diff_keys : [])
             .filter((key) => key !== "<missing-cache>");
-        return keys.length ? keys.map(diffLabel).join("、") : "无缓存";
+        return keys.length ? keys.map(diffLabel).join(sep) : t("refine.cache.noCache");
     };
     if (bad.length === rows.length && rows.length > 1) {
-        const all = [...new Set(bad.flatMap((row) => reasons(row).split("、")))].join("、");
-        return `不匹配：全部 ${rows.length} 段（${all}）`;
+        const all = [...new Set(bad.flatMap((row) => reasons(row).split(sep)))].join(sep);
+        return t("refine.cache.mismatchAll", { n: rows.length, all });
     }
     const parts = bad.slice(0, 4).map(
-        (row) => `${row?.slot || `第 ${row?.segment} 段`}（${reasons(row)}）`,
+        (row) => t("refine.cache.segmentBad", {
+            slot: row?.slot || t("refine.cache.segmentN", { n: row?.segment }),
+            reasons: reasons(row),
+        }),
     );
-    if (bad.length > parts.length) parts.push(`…共 ${bad.length} 段`);
-    return `不匹配：${parts.join("、")}`;
+    if (bad.length > parts.length) parts.push(t("refine.cache.moreSegments", { n: bad.length }));
+    return t("refine.cache.mismatch", { parts: parts.join(sep) });
 }
 
 function directorHasSigmasLink(node) {
@@ -621,35 +631,44 @@ function renderCacheStatus(node, data, kind = "normal") {
     const seeds = Array.isArray(data?.cached_seeds) && data.cached_seeds.length
         ? data.cached_seeds.join(", ")
         : "—";
-    const diffLabels = CACHE_DIFF_LABELS;
+    const sep = t("refine.listSep");
     const diffs = sortDiffKeys(
         (Array.isArray(data?.diff_keys) ? data.diff_keys : [])
             .filter((key) => key !== "<missing-cache>"),
     )
         .slice(0, 12)
-        .map((key) => diffLabels[key] || key);
+        .map(diffLabel);
     const selTotal = data?.selected_total;
     const selMatched = data?.selected_matched;
     const selActive = Number.isFinite(selTotal) && Number(selTotal) !== total;
     const lines = [
-        `一采缓存：${data?.exists ? `存在（${cached}/${total} 段）` : "不存在"}`,
-        `一采匹配：${data?.matches ? `是（${matched}/${total} 段）` : "否"}`
-            + (selActive ? ` · 选中 ${selMatched ?? 0}/${selTotal ?? 0}` : ""),
+        t("refine.cache.firstPass", {
+            state: data?.exists
+                ? t("refine.cache.exists", { cached, total })
+                : t("refine.cache.none"),
+        }),
+        t("refine.cache.match", {
+            state: data?.matches
+                ? t("refine.cache.matchYes", { matched, total })
+                : t("refine.cache.matchNo"),
+        }) + (selActive
+            ? t("refine.cache.selected", { matched: selMatched ?? 0, total: selTotal ?? 0 })
+            : ""),
     ];
     const confirmOn = Boolean(data?.confirm_first_pass);
     const canConfirm = Boolean(data?.can_confirm_refine);
     const confirmReason = String(data?.confirm_refine_reason || "");
     if (!confirmOn) {
-        lines.push("确认二采：未开启「先确认一采」— Queue 会一采+二采连续跑");
+        lines.push(t("refine.cache.confirmOff"));
     } else if (canConfirm) {
-        lines.push("确认二采：可以 — 一采指纹匹配（含 Semantic Bridge），Queue 将跳过一采只跑二采");
+        lines.push(t("refine.cache.confirmOk"));
     } else if (confirmReason === "refine_skipped") {
-        lines.push("确认二采：不可以 — 当前选中段不会跑二采（如 skip_fl2v）");
+        lines.push(t("refine.cache.confirmSkipped"));
     } else {
-        lines.push("确认二采：不可以 — 一采指纹不匹配，Queue 只会写一采 / 重跑一采");
+        lines.push(t("refine.cache.confirmNoMatch"));
     }
-    lines.push(`缓存 seed：${seeds}`);
-    lines.push(`当前 seed：${data?.current_seed ?? "—"}`);
+    lines.push(t("refine.cache.cachedSeed", { seeds }));
+    lines.push(t("refine.cache.currentSeed", { seed: data?.current_seed ?? "—" }));
     const director = connectedDirector(node);
     const mode = readMode(node);
     if (director && (mode === "upscale" || mode === "latent_upscale")) {
@@ -657,32 +676,32 @@ function renderCacheStatus(node, data, kind = "normal") {
         const sh = Number(directorValue(director, "height", 480));
         const mp = widgetNum(node, "megapixels", 1);
         const canvas = canvasFromSourceMegapixels(sw, sh, mp);
-        lines.push(`二采画布：${canvas.width}×${canvas.height}（跟随一采 ${sw}×${sh} · ${mp}MP）`);
+        lines.push(t("refine.cache.canvas", {
+            w: canvas.width, h: canvas.height, sw, sh, mp,
+        }));
     }
     const finalCached = Number(data?.final_cached_count || 0);
     const finalMatched = Number(data?.final_matched_count || 0);
     lines.push(
-        `成片匹配：${finalMatched}/${total} 段`
-            + (finalCached !== finalMatched ? `（磁盘仍有 ${finalCached} 段旧成片，不会当这一轮二采复用）` : ""),
+        t("refine.cache.finalMatch", { matched: finalMatched, total })
+            + (finalCached !== finalMatched ? t("refine.cache.finalStale", { n: finalCached }) : ""),
     );
-    if (diffs.length) lines.push(`一采差异：${diffs.join("、")}`);
+    if (diffs.length) lines.push(t("refine.cache.diffs", { diffs: diffs.join(sep) }));
     if (data?.mode === "external_groups") {
         // External groups are not on the timeline: each segment is compared
         // against its own group (prompt / duration / its reference slots) plus
         // the plan-level knobs.
-        lines.push("核对方式：外接组");
+        lines.push(t("refine.cache.modeExternal"));
         const mismatch = externalMismatchLine(data);
         if (mismatch) lines.push(mismatch);
     }
     const unverified = Number(data?.unverified_count || 0);
     if (unverified > 0) {
-        lines.push(`提示：${unverified} 段缓存未记录外接组信息（旧版写入），这些段会重采一次`);
+        lines.push(t("refine.cache.unverified", { n: unverified }));
     }
     const staleExternal = Number(data?.stale_external_count || 0);
     if (staleExternal > 0) {
-        lines.push(
-            `提示：${staleExternal} 段缓存由外接组计划写入，当前未检测到外接组接线，这些段会重采一采`,
-        );
+        lines.push(t("refine.cache.staleExternal", { n: staleExternal }));
     }
     ui.body.textContent = lines.join("\n");
 }
@@ -692,12 +711,12 @@ async function refreshFirstPassCacheStatus(node) {
     ensureFirstPassCacheUI(node);
     const director = connectedDirector(node);
     if (!director) {
-        renderCacheStatus(node, "未找到相连的 MiniMax H3 Director。", "warn");
+        renderCacheStatus(node, t("refine.cache.noDirector"), "warn");
         return;
     }
     const seq = (node._mmxCacheStatusSeq || 0) + 1;
     node._mmxCacheStatusSeq = seq;
-    renderCacheStatus(node, "正在检查分段缓存…", "muted");
+    renderCacheStatus(node, t("refine.cache.checking"), "muted");
     try {
         const response = await api.fetchApi("/minimax/director/first_pass_cache_status", {
             method: "POST",
@@ -716,7 +735,7 @@ async function refreshFirstPassCacheStatus(node) {
         renderCacheStatus(node, data, tone);
     } catch (error) {
         if (seq !== node._mmxCacheStatusSeq) return;
-        renderCacheStatus(node, `缓存检查失败：${error?.message || error}`, "error");
+        renderCacheStatus(node, t("refine.cache.checkFailed", { err: error?.message || error }), "error");
     }
 }
 
@@ -751,7 +770,7 @@ function ensureFirstPassCacheUI(node) {
     const header = document.createElement("div");
     header.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-bottom:5px";
     const title = document.createElement("strong");
-    title.textContent = "分段缓存状态";
+    title.textContent = t("refine.cache.title");
     const makeHeaderButton = (text, onClick) => {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -766,12 +785,12 @@ function ensureFirstPassCacheUI(node) {
     };
     const buttons = document.createElement("div");
     buttons.style.cssText = "display:flex;align-items:center;gap:6px";
-    const clearBtn = makeHeaderButton("清理缓存", () => clearSegmentCache(node));
-    const refresh = makeHeaderButton("重新检查", () => refreshFirstPassCacheStatus(node));
+    const clearBtn = makeHeaderButton(t("refine.cache.clear"), () => clearSegmentCache(node));
+    const refresh = makeHeaderButton(t("refine.cache.recheck"), () => refreshFirstPassCacheStatus(node));
     buttons.append(clearBtn, refresh);
     const body = document.createElement("div");
     body.style.cssText = "white-space:pre-wrap;word-break:break-word;user-select:text;cursor:text";
-    body.textContent = "等待检查…";
+    body.textContent = t("refine.cache.waiting");
     for (const eventName of ["pointerdown", "mousedown", "click"]) {
         body.addEventListener(eventName, (event) => event.stopPropagation());
     }
@@ -787,19 +806,19 @@ function ensureFirstPassCacheUI(node) {
     widget.serialize = false;
     if (!widget.options) widget.options = {};
     widget.options.serialize = false;
-    node._mmxFirstPassCacheUI = { root, body, refresh, widget };
+    node._mmxFirstPassCacheUI = { root, body, refresh, widget, title, clearBtn };
 }
 
 async function clearSegmentCache(node) {
     const director = connectedDirector(node);
     if (!director) {
-        renderCacheStatus(node, "未找到相连的 MiniMax H3 Director。", "warn");
+        renderCacheStatus(node, t("refine.cache.noDirector"), "warn");
         return;
     }
-    if (!window.confirm("确定清空这个节点的分段缓存吗？一采和成片都会删除，需要重新生成。")) {
+    if (!window.confirm(t("refine.cache.clearConfirm"))) {
         return;
     }
-    renderCacheStatus(node, "正在清空缓存…", "muted");
+    renderCacheStatus(node, t("refine.cache.clearing"), "muted");
     try {
         const response = await api.fetchApi("/minimax/director/clear_segment_cache", {
             method: "POST",
@@ -814,10 +833,10 @@ async function clearSegmentCache(node) {
         if (!response.ok || data?.error) {
             throw new Error(data?.error || `HTTP ${response.status}`);
         }
-        renderCacheStatus(node, `缓存已清空（删除 ${data.removed} 个文件）。`, "ok");
+        renderCacheStatus(node, t("refine.cache.cleared", { n: data.removed }), "ok");
         scheduleCacheStatusRefresh(node, 200);
     } catch (error) {
-        renderCacheStatus(node, `清空缓存失败：${error?.message || error}`, "error");
+        renderCacheStatus(node, t("refine.cache.clearFailed", { err: error?.message || error }), "error");
     }
 }
 
@@ -929,9 +948,59 @@ function installRefineResolutionUI(node) {
     }
 }
 
+const REFINE_WIDGET_TOOLTIP_KEYS = {
+    mode: "refine.tooltip.mode",
+    upscale_method: "refine.tooltip.upscaleMethod",
+    latent_upscale_model: "refine.tooltip.latentUpscaleModel",
+    sampler: "refine.tooltip.sampler",
+    passes: "refine.tooltip.passes",
+    refine_model: "refine.tooltip.refineModel",
+    sigmas: "refine.tooltip.sigmas",
+    upscale_model: "refine.tooltip.upscaleModel",
+    seed_mode: "refine.tooltip.seedMode",
+    aspect_ratio: "refine.tooltip.aspectRatio",
+    megapixels: "refine.tooltip.megapixels",
+    width: "refine.tooltip.width",
+    height: "refine.tooltip.height",
+    skip_fl2v: "refine.tooltip.skipFl2v",
+    confirm_first_pass: "refine.tooltip.confirmFirstPass",
+    enable_latent_chunking: "refine.tooltip.enableLatentChunking",
+    enable_tiling: "refine.tooltip.enableTiling",
+    tile_count: "refine.tooltip.tileCount",
+    tile_overlap: "refine.tooltip.tileOverlap",
+    seed: "refine.tooltip.seed",
+};
+
+function applyRefineWidgetTooltips(node) {
+    for (const w of node?.widgets || []) {
+        const key = REFINE_WIDGET_TOOLTIP_KEYS[w.name];
+        if (!key) continue;
+        if (!w.options) w.options = {};
+        w.options.tooltip = t(key);
+    }
+}
+
+function applyRefineCacheUIStrings(node) {
+    const ui = node?._mmxFirstPassCacheUI;
+    if (!ui) return;
+    if (ui.title) ui.title.textContent = t("refine.cache.title");
+    if (ui.clearBtn) ui.clearBtn.textContent = t("refine.cache.clear");
+    if (ui.refresh) ui.refresh.textContent = t("refine.cache.recheck");
+}
+
+onLocaleChange(() => {
+    for (const node of graphNodes()) {
+        if (!isRefineNode(node)) continue;
+        applyRefineWidgetTooltips(node);
+        applyRefineCacheUIStrings(node);
+        refreshFirstPassCacheStatus(node);
+    }
+});
+
 function refreshRefineNode(node) {
     if (!isRefineNode(node)) return;
     installRefineResolutionUI(node);
+    applyRefineWidgetTooltips(node);
     migrateRefineWidgets(node);
     syncRefineWidgetVisibility(node);
     scheduleCacheStatusRefresh(node);
